@@ -3,7 +3,7 @@
 `dist/CouncilMeetingSuite.exe`를 실행하면 한 PC에서 자막 모니터링과 대시보드 서버가 함께 시작합니다.
 트레이에서 모니터링과 대시보드를 열거나 두 서버를 종료할 수 있습니다.
 모니터링의 회의 서버 주소는 자동으로 입력됩니다. 트레이의 **대시보드 관리자 키 확인**에서 최초 생성된 키를 확인합니다.
-참석자는 서버 PC의 내부망 IP와 대시보드 포트(기본 8888)로 접속합니다.
+참석자는 Cloudflare 공개 HTTPS 주소로 접속합니다. 모니터링, 대시보드 원본 서버와 터널 중계는 서버 PC의 루프백에서만 수신합니다. 회의에서 복사하는 참석자 링크에는 공개 HTTPS 주소가 들어갑니다.
 포트가 사용 중이면 실행 중인 서버를 확인하거나 `--dashboard-port`로 다른 포트를 지정합니다.
 
 통합본의 자료와 관리자 키는 `%LOCALAPPDATA%/CouncilMeetingSuite`에 저장합니다.
@@ -29,29 +29,41 @@
 
 모니터링에서 **설정**을 누르거나 트레이에서 **설정 열기**를 선택합니다. 관리자 키, 공개 주소, 터널 토큰을 저장한 뒤 통합 EXE를 다시 실행하면 적용됩니다. 현재 설치형 구성에서 Cloudflare 계정 API 키나 Ably 키는 필요하지 않습니다. 첫 터널 등록 시 `cloudflared.exe`는 별도로 설치합니다.
 
-## 시스템 모식도
+## 시스템 모식도와 데이터 접근
 
 ```mermaid
 flowchart LR
-    Council["충북도의회 생방송"] --> Monitor
-    Operator["운영자 브라우저"] --> Monitor
-    subgraph PC["서버 PC · CouncilMeetingSuite.exe"]
-        Monitor["자막 모니터링 · 8766"]
-        Settings["로컬 설정 페이지"]
-        Dashboard["예상질의 대시보드 · 8888"]
-        Relay["터널 중계 · 127.0.0.1:8889"]
-        Client["cloudflared"]
-        Store[("AppData · 회의, PDF, SQLite, 설정")]
+    Feed["충북도의회 생방송"] -->|"자막 수집"| Monitor
+    Operator["운영자 · 서버 PC 브라우저"] -->|"로컬 HTTP"| Monitor
+    Operator -->|"로컬 HTTP"| Dashboard
+    Visitor["참석자 브라우저"] -->|"공개 HTTPS"| Edge["Cloudflare"]
+    Edge <-->|"터널"| Relay
+    subgraph PC["서버 PC · 모든 수신 포트는 루프백"]
+        Monitor["모니터링 · 127.0.0.1:8766"]
+        Settings["로컬 설정 · /settings"]
+        Relay["cloudflared → 중계 · 127.0.0.1:8889"]
+        Dashboard["대시보드 · 127.0.0.1:8888"]
+        Captions[("자막 SQLite")]
+        Materials[("자료 PDF와 검색 색인 SQLite")]
+        Meetings[("회의 상태·첨부파일·공유 PDF")]
+        Credentials[("AppData · 관리자 키·터널 토큰")]
+        Monitor -->|"저장·자막 조회"| Captions
+        Monitor -->|"PDF 열기·색인 검색"| Materials
+        Monitor -->|"관리자 키 인증·파일 등록·쪽 전송"| Dashboard
+        Relay <-->|"회의 조회·PDF 응답·SSE"| Dashboard
+        Dashboard -->|"회의 저장·공유 PDF 읽기"| Meetings
         Monitor --> Settings
-        Settings --> Store
-        Monitor -->|"회의 제어·PDF 페이지 전송"| Dashboard
-        Monitor --> Store
-        Dashboard --> Store
-        Client --> Relay --> Dashboard
+        Settings -->|"설정 저장"| Credentials
+        Credentials -->|"관리자 요청 검증"| Dashboard
+        Credentials -->|"터널 연결 인증"| Relay
     end
-    Visitor["외부 참석자 브라우저"] -->|"공개 HTTPS 주소"| Edge["Cloudflare"]
-    Edge <-->|"터널"| Client
-    LAN["내부망 참석자 브라우저"] --> Dashboard
 ```
 
-대시보드는 같은 접속 경로로 PDF를 제공하고 SSE로 답변 쪽 이동과 설명자료 팝업 이벤트를 전송합니다. 설정 페이지는 서버 PC에서만 엽니다.
+| 데이터 | 작성·저장 경로 | 읽는 경로 |
+|---|---|---|
+| 생방송 자막 | 모니터링이 방송에서 수집해 `data/captions.sqlite3`에 저장 | 서버 PC 모니터링 화면과 자막 CSV |
+| 설명자료·답변서 원본과 검색 색인 | 모니터링이 `asset` 및 `data/materials.sqlite3`에 저장 | 서버 PC 모니터링의 자료 검색·PDF API |
+| 회의 상태·공유 PDF·첨부파일 | 관리자 요청 또는 모니터링의 등록·전송 요청을 대시보드가 처리해 `dashboard-data`에 저장 | 참석자는 공개 HTTPS의 회의·문서 API로 조회. 쪽 전송과 팝업 이벤트는 SSE로 수신 |
+| 관리자 키·터널 토큰·공개 주소 | 서버 PC의 설정 페이지가 AppData에 저장 | 대시보드는 관리자 요청 인증에 키를 사용하고 cloudflared는 터널 연결에 토큰을 사용. 공개 주소는 참석자 링크에 사용 |
+
+파일 경로는 `%LOCALAPPDATA%/CouncilMeetingSuite` 기준입니다. 참석자는 대시보드가 회의에 공유한 자료에 접근합니다. 참석 범위를 제한하려면 Cloudflare에서 공개 호스트명에 Access 정책을 설정합니다.
