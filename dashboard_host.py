@@ -1,11 +1,10 @@
 import os
 import queue
 import secrets
-import shutil
 import subprocess
 import threading
 from contextlib import contextmanager
-from suite_settings import public_origin, saved_url
+from suite_settings import find_cloudflared, public_origin, saved_url
 
 
 @contextmanager
@@ -16,8 +15,7 @@ def dashboard_server(bundle, storage, port, relay_port=8889):
     if configured_url:
         public_url = public_origin(configured_url)
         token_file = storage / "tunnel-token.txt"
-        cloudflared = storage / "cloudflared.exe"
-        executable = str(cloudflared) if cloudflared.is_file() else shutil.which("cloudflared")
+        executable = find_cloudflared(storage)
         if not executable or not token_file.is_file() or not token_file.stat().st_size:
             print("Tunnel setup requires cloudflared.exe and tunnel-token.txt.", flush=True)
             public_url = ""

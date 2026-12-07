@@ -25,7 +25,7 @@ from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_ope
 
 import caption_nlp
 from dashboard_host import dashboard_server
-from suite_settings import render_settings, save_settings
+from suite_settings import CLOUDFLARED_DOWNLOAD_URL, find_cloudflared, render_settings, saved_url, save_settings
 import materials
 
 
@@ -846,7 +846,12 @@ def main():
         url = f"http://127.0.0.1:{server.server_port}/"
         print(url, flush=True)
         if args.open:
-            threading.Thread(target=webbrowser.open, args=(url,), daemon=True).start()
+            def open_startup_pages():
+                webbrowser.open(url)
+                if saved_url(STORAGE_HOME) and not find_cloudflared(STORAGE_HOME):
+                    webbrowser.open(CLOUDFLARED_DOWNLOAD_URL)
+
+            threading.Thread(target=open_startup_pages, daemon=True).start()
         try:
             if FROZEN and sys.platform == "win32":
                 run_with_tray(server, url, dashboard_url, key_file, public_url)

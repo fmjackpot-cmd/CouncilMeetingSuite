@@ -1,6 +1,27 @@
 import html
+import os
 import re
+import shutil
+from pathlib import Path
 from urllib.parse import urlsplit
+
+
+CLOUDFLARED_DOWNLOAD_URL = "https://developers.cloudflare.com/tunnel/downloads/#windows"
+
+
+def find_cloudflared(storage):
+    local = storage / "cloudflared.exe"
+    if local.is_file():
+        return str(local)
+    on_path = shutil.which("cloudflared")
+    if on_path:
+        return on_path
+    for variable in ("ProgramFiles", "ProgramFiles(x86)"):
+        if directory := os.environ.get(variable):
+            installed = Path(directory) / "cloudflared" / "cloudflared.exe"
+            if installed.is_file():
+                return str(installed)
+    return None
 
 
 def public_origin(value):
@@ -21,8 +42,10 @@ def saved_url(storage):
 def render_settings(template, storage, message=""):
     token = storage / "tunnel-token.txt"
     values = {"__URL__": saved_url(storage), "__MESSAGE__": message,
+              "__CLOUDFLARED_STATUS__": "설치 감지됨" if find_cloudflared(storage) else "설치 필요",
+              "__CLOUDFLARED_URL__": CLOUDFLARED_DOWNLOAD_URL,
               "__TOKEN_STATUS__": "저장됨" if token.is_file() and token.stat().st_size else "미등록"}
-    return re.sub(r"__URL__|__MESSAGE__|__TOKEN_STATUS__", lambda m: html.escape(values[m[0]]), template)
+    return re.sub(r"__URL__|__MESSAGE__|__TOKEN_STATUS__|__CLOUDFLARED_STATUS__|__CLOUDFLARED_URL__", lambda m: html.escape(values[m[0]]), template)
 
 
 def save_settings(storage, fields):
