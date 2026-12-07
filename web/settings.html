@@ -18,12 +18,12 @@ button { margin-top: 1.2rem; padding: .6rem 1rem; font: inherit; color: white; b
 <label for="key">대시보드 관리자 키</label>
 <input id="key" name="key" type="password" maxlength="128" autocomplete="new-password">
 <small>비워 두면 기존 키를 사용합니다. 현재 키는 트레이에서 확인할 수 있습니다.</small>
-<label for="url">외부 대시보드 주소</label>
+<label for="url">외부 대시보드 주소 · Cloudflare 공개 HTTPS 주소</label>
 <input id="url" name="url" type="url" maxlength="255" value="__URL__" placeholder="https://meeting.example.com">
-<small>참석자는 이 HTTPS 주소로만 접속합니다. 주소가 비어 있으면 서버 PC에서 운영 화면만 사용할 수 있습니다. Cloudflare 서비스 주소는 기본 http://127.0.0.1:8889입니다.</small>
+<small>Cloudflare의 Published application에서 만든 공개 주소를 입력하세요. 예시 주소는 https://meeting.example.com입니다. 참석자는 이 HTTPS 주소로 접속합니다. 주소가 비어 있으면 서버 PC에서 운영 화면만 사용할 수 있습니다. Cloudflare 서비스 주소는 기본 http://127.0.0.1:8889입니다.</small>
 <label for="token">Cloudflare Tunnel 토큰 · __TOKEN_STATUS__</label>
-<input id="token" name="token" type="password" maxlength="8192" autocomplete="new-password">
-<small>비워 두면 저장된 토큰을 사용합니다.</small>
+<input id="token" name="token" type="password" placeholder="__TOKEN_MASK__" maxlength="8192" autocomplete="new-password">
+<small>별표는 저장된 토큰이 있다는 뜻입니다. 바꿀 때만 새 토큰을 입력하세요.</small>
 <p><strong>cloudflared · __CLOUDFLARED_STATUS__</strong><br>
 <a href="__CLOUDFLARED_URL__" target="_blank" rel="noopener noreferrer">Cloudflare 공식 Windows 다운로드</a></p>
 <small>Windows용 2025.4.0 이상을 설치하거나 실행 파일을 cloudflared.exe라는 이름으로 통합본 AppData 폴더에 넣으세요. 외부 주소가 설정된 상태에서 설치를 감지하지 못하면 앱 시작 시 공식 다운로드 페이지를 엽니다.</small>

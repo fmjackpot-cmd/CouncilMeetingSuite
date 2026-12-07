@@ -41,11 +41,13 @@ def saved_url(storage):
 
 def render_settings(template, storage, message=""):
     token = storage / "tunnel-token.txt"
+    token_saved = token.is_file() and token.stat().st_size > 0
     values = {"__URL__": saved_url(storage), "__MESSAGE__": message,
               "__CLOUDFLARED_STATUS__": "설치 감지됨" if find_cloudflared(storage) else "설치 필요",
               "__CLOUDFLARED_URL__": CLOUDFLARED_DOWNLOAD_URL,
-              "__TOKEN_STATUS__": "저장됨" if token.is_file() and token.stat().st_size else "미등록"}
-    return re.sub(r"__URL__|__MESSAGE__|__TOKEN_STATUS__|__CLOUDFLARED_STATUS__|__CLOUDFLARED_URL__", lambda m: html.escape(values[m[0]]), template)
+              "__TOKEN_STATUS__": "저장됨" if token_saved else "미등록",
+              "__TOKEN_MASK__": "********" if token_saved else ""}
+    return re.sub(r"__URL__|__MESSAGE__|__TOKEN_STATUS__|__TOKEN_MASK__|__CLOUDFLARED_STATUS__|__CLOUDFLARED_URL__", lambda m: html.escape(values[m[0]]), template)
 
 
 def save_settings(storage, fields):
