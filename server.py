@@ -741,7 +741,7 @@ def migrate_legacy_storage(old_home, new_home):
                 raise
 
 
-def run_with_tray(server, url, dashboard_url, key_file):
+def run_with_tray(server, url, dashboard_url, key_file, public_url):
     import pystray
     from PIL import Image, ImageDraw
 
@@ -764,7 +764,9 @@ def run_with_tray(server, url, dashboard_url, key_file):
                             pystray.MenuItem("모니터링 열기", open_view, default=True),
                             pystray.MenuItem("대시보드 열기", lambda: webbrowser.open(dashboard_url)),
                             pystray.MenuItem("대시보드 관리자 키 확인", lambda: os.startfile(key_file)),
-                            pystray.MenuItem("두 서버 종료", exit_app),
+                            pystray.MenuItem("외부 대시보드 열기", lambda: webbrowser.open(public_url),
+                                             visible=bool(public_url)),
+                            pystray.MenuItem("서버 종료", exit_app),
                         ))
     serving = threading.Thread(target=server.serve_forever, daemon=True)
     serving.start()
@@ -781,12 +783,17 @@ def main():
     parser.add_argument("--open", action=argparse.BooleanOptionalAction, default=FROZEN,
                         help="기본 브라우저에서 자막 페이지 열기")
     parser.add_argument("--dashboard-port", type=int, default=8888)
+    parser.add_argument("--tunnel-relay-port", type=int, default=8889)
     args = parser.parse_args()
+    if not all(1 <= port <= 65535 for port in (args.dashboard_port, args.tunnel_relay_port)):
+        parser.error("대시보드와 터널 포트는 1–65535 사이여야 합니다.")
     try:
         server = CaptionServer(("127.0.0.1", args.port), Handler)
     except OSError as error:
         parser.exit(1, f"포트 {args.port}에서 시작하지 못했습니다. 실행 중인 자막 서버를 확인하세요. ({error})\n")
-    with server, dashboard_server(WEB.parent, STORAGE_HOME, args.dashboard_port) as (dashboard_url, key_file):
+    with server, dashboard_server(
+            WEB.parent, STORAGE_HOME, args.dashboard_port, args.tunnel_relay_port
+    ) as (dashboard_url, key_file, public_url):
         server.dashboard_url = dashboard_url
         print(f"Dashboard: {dashboard_url}", flush=True)
         print(f"Dashboard administrator key file: {key_file}", flush=True)
@@ -809,7 +816,7 @@ def main():
             threading.Thread(target=webbrowser.open, args=(url,), daemon=True).start()
         try:
             if FROZEN and sys.platform == "win32":
-                run_with_tray(server, url, dashboard_url, key_file)
+                run_with_tray(server, url, dashboard_url, key_file, public_url)
             else:
                 server.serve_forever()
         except KeyboardInterrupt:

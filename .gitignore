@@ -9,3 +9,5 @@ data/
 asset/
 __pycache__/
 .env
+tunnel-token.txt
+tunnel-url.txt
