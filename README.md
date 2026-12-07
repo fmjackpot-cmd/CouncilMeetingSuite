@@ -67,3 +67,4 @@ flowchart LR
 | 관리자 키·터널 토큰·공개 주소 | 서버 PC의 설정 페이지가 AppData에 저장 | 대시보드는 관리자 요청 인증에 키를 사용하고 cloudflared는 터널 연결에 토큰을 사용. 공개 주소는 참석자 링크에 사용 |
 
 파일 경로는 `%LOCALAPPDATA%/CouncilMeetingSuite` 기준입니다. 참석자는 대시보드가 회의에 공유한 자료에 접근합니다. 참석 범위를 제한하려면 Cloudflare에서 공개 호스트명에 Access 정책을 설정합니다.
+"# CouncilMeetingSuite" 
