@@ -25,6 +25,7 @@ from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_ope
 
 import caption_nlp
 from dashboard_host import dashboard_server
+from suite_settings import render_settings, save_settings
 import materials
 
 
@@ -325,7 +326,35 @@ class Handler(BaseHTTPRequestHandler):
         if not self.path.startswith("/api/captions?") or str(code) != "200":
             super().log_request(code, size)
 
+    def settings(self, save=False):
+        host = self.headers.get("Host", "")
+        if host not in (f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}"):
+            self.send_error(403)
+            return
+        message = ""
+        if save:
+            if (self.headers.get("Origin") != f"http://{host}"
+                    or self.headers.get_content_type() != "application/x-www-form-urlencoded"):
+                self.send_error(403)
+                return
+            try:
+                size = int(self.headers.get("Content-Length", "0"))
+                if not 0 < size <= 32768:
+                    raise ValueError("설정 요청 크기가 올바르지 않습니다.")
+                fields = parse_qs(self.rfile.read(size).decode("ascii"), keep_blank_values=True, max_num_fields=3)
+                save_settings(STORAGE_HOME, fields)
+                message = "설정을 저장했습니다. 앱을 종료한 뒤 다시 실행하세요."
+            except ValueError as error:
+                message = str(error)
+            except OSError:
+                message = "설정 파일을 저장할 수 없습니다."
+        body = render_settings((WEB / "settings.html").read_text(encoding="utf-8"), STORAGE_HOME, message)
+        self.send_body(body.encode("utf-8"), "text/html")
+
     def do_GET(self):
+        if self.path == "/settings":
+            self.settings()
+            return
         url = urlsplit(self.path)
         if url.path == "/api/captions":
             self.show_captions(parse_qs(url.query))
@@ -568,6 +597,9 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
 
     def do_POST(self):
+        if self.path == "/settings":
+            self.settings(save=True)
+            return
         route = urlsplit(self.path)
         if route.path == "/api/caption-keywords":
             self.caption_keywords()
@@ -762,6 +794,7 @@ def run_with_tray(server, url, dashboard_url, key_file, public_url):
     icon = pystray.Icon("CouncilCaptions", image, "충북도의회 생방송 AI자막",
                         pystray.Menu(
                             pystray.MenuItem("모니터링 열기", open_view, default=True),
+                            pystray.MenuItem("설정 열기", lambda: webbrowser.open(url + "settings")),
                             pystray.MenuItem("대시보드 열기", lambda: webbrowser.open(dashboard_url)),
                             pystray.MenuItem("대시보드 관리자 키 확인", lambda: os.startfile(key_file)),
                             pystray.MenuItem("외부 대시보드 열기", lambda: webbrowser.open(public_url),

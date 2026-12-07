@@ -5,27 +5,24 @@ import shutil
 import subprocess
 import threading
 from contextlib import contextmanager
-from urllib.parse import urlsplit
+from suite_settings import public_origin, saved_url
 
 
 @contextmanager
 def dashboard_server(bundle, storage, port, relay_port=8889):
     public_url = ""
     tunnel_command = None
-    config = storage / "tunnel-url.txt"
-    if config.is_file():
-        parsed = urlsplit(config.read_text(encoding="utf-8-sig").strip())
-        if (parsed.scheme != "https" or not parsed.hostname or "." not in parsed.hostname
-                or parsed.netloc != parsed.hostname or parsed.path not in ("", "/")
-                or parsed.query or parsed.fragment or not parsed.hostname.isascii()):
-            raise ValueError("tunnel-url.txt must contain a public HTTPS hostname.")
-        public_url = f"https://{parsed.hostname}"
+    configured_url = saved_url(storage)
+    if configured_url:
+        public_url = public_origin(configured_url)
         token_file = storage / "tunnel-token.txt"
         cloudflared = storage / "cloudflared.exe"
         executable = str(cloudflared) if cloudflared.is_file() else shutil.which("cloudflared")
         if not executable or not token_file.is_file() or not token_file.stat().st_size:
-            raise RuntimeError("Tunnel setup requires cloudflared.exe and tunnel-token.txt.")
-        tunnel_command = [executable, "tunnel", "run", "--token-file", str(token_file)]
+            print("Tunnel setup requires cloudflared.exe and tunnel-token.txt.", flush=True)
+            public_url = ""
+        else:
+            tunnel_command = [executable, "tunnel", "run", "--token-file", str(token_file)]
     storage.mkdir(parents=True, exist_ok=True)
     key_file = storage / "dashboard-admin-key.txt"
     try:

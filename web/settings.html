@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>통합 서버 설정</title>
+<style>
+body { margin: 2rem auto; padding: 0 1rem; max-width: 42rem; font: 16px/1.55 system-ui, sans-serif; color: #203832; background: #eff6f3; }
+form { background: white; padding: 1.25rem; border: 1px solid #b9d2c7; border-radius: .65rem; }
+label { display: block; margin-top: 1rem; font-weight: 650; }
+input { display: block; box-sizing: border-box; width: 100%; padding: .6rem; font: inherit; }
+small { display: block; color: #405a50; }
+button { margin-top: 1.2rem; padding: .6rem 1rem; font: inherit; color: white; background: #22685b; border: 0; border-radius: .35rem; cursor: pointer; }
+[role=status]:empty { display: none; }
+</style></head>
+<body><a href="/">모니터링으로 돌아가기</a><h1>통합 서버 설정</h1>
+<p>저장 후 통합 EXE를 종료하고 다시 실행하면 적용됩니다.</p>
+<p role="status">__MESSAGE__</p>
+<form action="/settings" method="post">
+<label for="key">대시보드 관리자 키</label>
+<input id="key" name="key" type="password" maxlength="128" autocomplete="new-password">
+<small>비워 두면 기존 키를 사용합니다. 현재 키는 트레이에서 확인할 수 있습니다.</small>
+<label for="url">외부 대시보드 주소</label>
+<input id="url" name="url" type="url" maxlength="255" value="__URL__" placeholder="https://meeting.example.com">
+<small>주소를 비워 저장하면 외부 접속이 꺼집니다. Cloudflare 서비스 주소는 기본 http://127.0.0.1:8889입니다.</small>
+<label for="token">Cloudflare Tunnel 토큰 · __TOKEN_STATUS__</label>
+<input id="token" name="token" type="password" maxlength="8192" autocomplete="new-password">
+<small>비워 두면 저장된 토큰을 사용합니다.</small>
+<button type="submit">저장</button>
+</form></body></html>

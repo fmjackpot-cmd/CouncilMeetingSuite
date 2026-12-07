@@ -23,3 +23,35 @@
 3. Cloudflare의 Windows용 `cloudflared.exe` 2025.4.0 이상을 같은 폴더에 두거나 PATH에 설치합니다. 통합 EXE를 재시작하고 트레이의 **외부 대시보드 열기**로 확인합니다. 터널 연결 로그는 같은 폴더의 `tunnel.log`입니다.
 
 터널용 중계 포트는 로컬호스트에서만 열립니다. 포트를 바꾸려면 `--tunnel-relay-port`와 Cloudflare 서비스 주소를 같이 변경합니다. 운영자는 기존 로컬 주소에서 모니터링을 사용합니다.
+
+
+## 통합 서버 설정 페이지
+
+모니터링에서 **설정**을 누르거나 트레이에서 **설정 열기**를 선택합니다. 관리자 키, 공개 주소, 터널 토큰을 저장한 뒤 통합 EXE를 다시 실행하면 적용됩니다. 현재 설치형 구성에서 Cloudflare 계정 API 키나 Ably 키는 필요하지 않습니다. 첫 터널 등록 시 `cloudflared.exe`는 별도로 설치합니다.
+
+## 시스템 모식도
+
+```mermaid
+flowchart LR
+    Council["충북도의회 생방송"] --> Monitor
+    Operator["운영자 브라우저"] --> Monitor
+    subgraph PC["서버 PC · CouncilMeetingSuite.exe"]
+        Monitor["자막 모니터링 · 8766"]
+        Settings["로컬 설정 페이지"]
+        Dashboard["예상질의 대시보드 · 8888"]
+        Relay["터널 중계 · 127.0.0.1:8889"]
+        Client["cloudflared"]
+        Store[("AppData · 회의, PDF, SQLite, 설정")]
+        Monitor --> Settings
+        Settings --> Store
+        Monitor -->|"회의 제어·PDF 페이지 전송"| Dashboard
+        Monitor --> Store
+        Dashboard --> Store
+        Client --> Relay --> Dashboard
+    end
+    Visitor["외부 참석자 브라우저"] -->|"공개 HTTPS 주소"| Edge["Cloudflare"]
+    Edge <-->|"터널"| Client
+    LAN["내부망 참석자 브라우저"] --> Dashboard
+```
+
+대시보드는 같은 접속 경로로 PDF를 제공하고 SSE로 답변 쪽 이동과 설명자료 팝업 이벤트를 전송합니다. 설정 페이지는 서버 PC에서만 엽니다.
