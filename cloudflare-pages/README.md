@@ -5,7 +5,9 @@ Cloudflare Pages는 참가자용 **열린 회의** 화면과 회의 목록·접�
 ## 1. D1 데이터베이스 준비
 
 1. Cloudflare에서 **Storage & databases → D1 SQL Database → Create database**를 열고 이름을 `suite-meetings`로 정합니다.
-2. 생성한 데이터베이스에서 이 저장소의 [schema.sql](schema.sql)을 실행합니다. Wrangler를 쓰면 저장소 루트에서 다음과 같이 실행할 수 있습니다.
+2. 만든 `suite-meetings`의 **Console** 탭을 엽니다. 이 저장소의 [schema.sql](schema.sql) 내용 전체를 붙여넣고 **Execute**를 누릅니다. **Tables**에서 `suite_rooms`와 `suite_rate_limits`가 보이면 완료입니다.
+
+Cloudflare 콘솔에서 이 단계까지 끝낼 수 있습니다. 터미널 사용을 선호하면 아래 Wrangler 명령도 같은 Cloudflare D1 데이터베이스에 적용됩니다.
 
    ```powershell
    npx wrangler login
