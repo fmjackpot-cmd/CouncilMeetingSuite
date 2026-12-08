@@ -11,6 +11,10 @@
 기존 설치 데이터가 필요하면 두 서버를 종료한 상태에서 기존 대시보드의 `server-data`를 통합본의 `dashboard-data`로 복사합니다.
 자막 자료 이전은 기존 `CouncilCaptions` AppData의 `data`와 `asset` 폴더를 함께 복사합니다.
 
+## Cloudflare Pages 배포
+
+공통 주소와 회의 목록을 Pages로 옮기는 절차는 [Cloudflare Pages 전환 안내서](cloudflare-pages/README.md)를 참고하세요.
+
 ## 공통 웹 대시보드와 PC별 자동 발급
 
 Netlify에 이 저장소를 연결하고 `meet.enylyn.stream`을 배포 사이트에 연결합니다.

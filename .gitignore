@@ -22,3 +22,6 @@ suite-room-owners.tmp
 
 suite-directory.json
 suite-directory.tmp
+
+/cloudflare-pages/public/
+/cloudflare-pages/.wrangler/
