@@ -6,12 +6,11 @@ header { justify-content: space-between; }
 .search input { flex: 1; min-width: 0; }
 input, button { box-sizing: border-box; font: inherit; padding: .55rem .65rem; border: 1px solid #667b76; border-radius: .4rem; background: white; color: inherit; }
 ul { list-style: none; padding: 0; margin: 0; overflow-x: auto; }
-li { min-width: 36rem; padding: .8rem; margin-block: .5rem; background: white; border-radius: .4rem; }
-li strong { flex: 1; min-width: 6rem; overflow: hidden; text-overflow: ellipsis; }
+li { width: max-content; min-width: 100%; box-sizing: border-box; padding: .8rem; margin-block: .5rem; background: white; border-radius: .4rem; }
+li strong { flex: 1; min-width: 6rem; max-width: 22rem; overflow: hidden; text-overflow: ellipsis; }
 li small { flex: none; }
 li > span { flex: 0 0 7rem; }
-li form { margin: 0; }
+li form { display: flex; align-items: center; flex: none; gap: .75rem; margin: 0; }
 .join-controls input { width: 8rem; }
-li:has(output:not(:empty)) { flex-wrap: wrap; }
-li output { display: block; font-size: .875rem; white-space: normal; }
+li output { display: block; font-size: .875rem; white-space: nowrap; }
 li output:empty { display: none; }
