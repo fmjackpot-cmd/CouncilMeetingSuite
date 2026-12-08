@@ -60,8 +60,9 @@ def dashboard_server(bundle, storage, port, relay_port=8889, *, node):
                 managed = True
             if managed:
                 provision_tunnel(storage, relay_port)
-        except (OSError, ValueError, KeyError, TypeError):
-            print("Automatic tunnel registration failed. Check the directory settings.", flush=True)
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            code = getattr(error, "code", None)
+            print(f"Automatic tunnel registration failed ({code or type(error).__name__}).", flush=True)
     configured_url = saved_url(storage)
     if configured_url:
         public_url = public_origin(configured_url)

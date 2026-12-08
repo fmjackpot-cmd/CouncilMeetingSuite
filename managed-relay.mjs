@@ -60,7 +60,7 @@ export function createRelayGate({ directoryOrigin, publicOrigin, fetchDirectory 
       const token = randomBytes(32).toString('hex');
       sessions.set(token, { id, expires: now + lifetime });
       response.writeHead(303, {
-        Location: '/?room=' + id, 'Cache-Control': 'no-store',
+        Location: '/?room=' + id + (form.get('mode') === 'admin' ? '&mode=admin' : ''), 'Cache-Control': 'no-store',
         'Set-Cookie': 'suite_session=' + token + '; Max-Age=28800; Path=/; HttpOnly; Secure; SameSite=Lax',
       }).end();
       return false;
@@ -70,6 +70,16 @@ export function createRelayGate({ directoryOrigin, publicOrigin, fetchDirectory 
     const adminWrite = request.method === 'POST' && url.pathname === '/.netlify/functions/meeting' &&
       request.headers.origin === publicOrigin && request.headers.authorization?.startsWith('Bearer ');
     if (!session || session.expires <= Date.now() || (!['GET', 'HEAD'].includes(request.method) && !adminWrite)) {
+      const room = url.searchParams.get('room')?.toLowerCase();
+      if (directoryOrigin && request.method === 'GET' && ['/', '/index.html'].includes(url.pathname)) {
+        const entry = new URL('/', directoryOrigin);
+        if (roomPattern.test(room || '')) {
+          entry.searchParams.set('room', room);
+          if (url.searchParams.get('mode') === 'admin') entry.searchParams.set('mode', 'admin');
+        }
+        response.writeHead(303, { Location: entry.href, 'Cache-Control': 'no-store' }).end();
+        return false;
+      }
       response.writeHead(403, { 'Cache-Control': 'no-store' }).end();
       return false;
     }

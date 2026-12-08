@@ -17,9 +17,11 @@ const originalOwnerMenu = 'const ownerEndpoint = root.DASHBOARD_CONFIG?.meetingO
 if (!originalShareLink.test(sessionSource) || !sessionSource.includes(originalOwnerMenu)) {
   throw new Error('Incompatible dashboard client bundle');
 }
+const directoryOrigin = process.env.SUITE_DIRECTORY_URL?.replace(/\/$/, '');
+const managed = process.env.SUITE_MANAGED_RELAY === '1';
 const sessionScript = sessionSource
   .replace(originalShareLink, () => 'const shareLink = room => {\n' +
-    (publicOrigin ? '      const url = new URL(' + JSON.stringify(publicOrigin.origin) + ');'
+    (publicOrigin ? '      const url = new URL(' + JSON.stringify((managed && directoryOrigin) || publicOrigin.origin) + ');'
       : "      return '';\n      const url = new URL(location.href);"))
   .replace(originalOwnerMenu, 'const ownerEndpoint = null;')
   .replace("el('start-admin').onclick = () => openMeeting('admin', null, 'create');",
@@ -39,8 +41,8 @@ server.on('request', (request, response) => {
     serveDashboard(request, response);
   }
 });
-const relayGate = publicOrigin && process.env.SUITE_MANAGED_RELAY === '1'
-  ? createRelayGate({ directoryOrigin: process.env.SUITE_DIRECTORY_URL?.replace(/\/$/, ''), publicOrigin: publicOrigin.origin })
+const relayGate = publicOrigin && managed
+  ? createRelayGate({ directoryOrigin, publicOrigin: publicOrigin.origin })
   : null;
 const relay = publicOrigin ? http.createServer(async (request, response) => {
   if (!request.url.startsWith('/') || request.url.startsWith('//') || request.url.includes('\\')) {

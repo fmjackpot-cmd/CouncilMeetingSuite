@@ -331,7 +331,7 @@ async function refreshSuiteRooms(resume = false) {
   suiteListStatus.textContent = "";
   if (!suiteEnabled) {
     suiteList.replaceChildren();
-    meetingStatus.textContent = result.reason || "외부 회의를 열려면 설정에서 운영자 등록과 터널 연결을 완료하세요.";
+    meetingStatus.textContent = result.reason || "터널 연결을 확인할 수 없습니다. 하단에서 cloudflared 설치 상태를 확인하세요.";
     return;
   }
   const owned = new Set(result.ownedRoomIds);
@@ -366,6 +366,29 @@ async function refreshSuiteRooms(resume = false) {
       join.textContent = "웹에서 참여";
       row.append(join);
     }
+    const close = document.createElement("button");
+    close.type = "button";
+    close.textContent = "강제 종료";
+    close.addEventListener("click", async () => {
+      const adminCode = window.prompt(`「${room.name}」 회의를 강제 종료할 운영자 그룹 등록 키를 입력하세요.`);
+      if (!adminCode?.trim()) return;
+      close.disabled = true;
+      let message = "회의를 종료했습니다.";
+      try {
+        await suiteRoomRequest({action: "force-close", id: room.id, adminCode: adminCode.trim()});
+      } catch (error) {
+        message = error.message;
+      }
+      try {
+        await refreshSuiteRooms();
+        suiteListStatus.textContent = message;
+      } catch (error) {
+        suiteListStatus.textContent = message + " · 목록 새로고침 실패";
+      } finally {
+        close.disabled = false;
+      }
+    });
+    row.append(close);
     return row;
   }));
   suiteListStatus.textContent = result.rooms.length ? "" : "열린 회의가 없습니다.";
@@ -681,7 +704,15 @@ meetingForm.addEventListener("submit", async event => {
       copy.addEventListener("click", () => navigator.clipboard.writeText(url.href)
         .then(() => { meetingStatus.textContent = "참여 링크를 복사했습니다."; })
         .catch(() => { meetingStatus.textContent = url.href; }));
-      suiteLink.append(copy);
+      const adminUrl = new URL(url);
+      adminUrl.searchParams.set("mode", "admin");
+      const copyAdmin = document.createElement("button");
+      copyAdmin.type = "button";
+      copyAdmin.textContent = "관리자 링크 복사";
+      copyAdmin.addEventListener("click", () => navigator.clipboard.writeText(adminUrl.href)
+        .then(() => { meetingStatus.textContent = "관리자 링크를 복사했습니다."; })
+        .catch(() => { meetingStatus.textContent = adminUrl.href; }));
+      suiteLink.append(copy, copyAdmin);
     }
 
     showMonitor(true);

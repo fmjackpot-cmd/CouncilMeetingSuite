@@ -1,5 +1,6 @@
 """Build the Windows app with its Node.js runtime."""
 
+import json
 import os
 import subprocess
 import sys
@@ -9,7 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 PDFJS = Path("node_modules/pdfjs-dist")
-EXE_VERSION = (1, 5, 5)
+EXE_VERSION = (1, 5, 13)
 
 
 def main():
@@ -46,6 +47,14 @@ def main():
         "--hidden-import", "pystray._win32",
         "--version-file", str(version_file),
     ]
+    from suite_settings import directory_settings, public_origin
+    directory, key = directory_settings(Path(os.environ["LOCALAPPDATA"]) / "CouncilMeetingSuite")
+    directory = os.environ.get("SUITE_BUILD_DIRECTORY_URL", "").strip() or directory
+    if not key:
+        raise SystemExit("Set the operator registration key before building the operator executable.")
+    defaults = build / "operator-defaults.json"
+    defaults.write_text(json.dumps({"url": public_origin(directory), "registrationKey": key}), encoding="utf-8")
+    flags.extend(["--add-data", f"{defaults.as_posix()}:."])
     for module in ("scipy", "pandas", "matplotlib", "IPython", "notebook", "jupyter", "tkinter",
                    "PIL.AvifImagePlugin", "PIL._avif"):
         flags.extend(["--exclude-module", module])

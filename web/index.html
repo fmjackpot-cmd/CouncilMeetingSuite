@@ -38,6 +38,7 @@
     #dashboard-meeting input[name=site] { width: 14rem; }
     #dashboard-meeting output:empty, #search-status:empty { display: none; }
     #monitor-meeting-bar { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; overflow-x: auto; white-space: nowrap; }
+    #suite-share-link { display: flex; gap: 6px; }
     #monitor-meeting-bar > * { flex: none; }
     .workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .85fr) minmax(0, 1.55fr) minmax(11rem, .65fr); gap: 16px; align-items: start; margin-top: 12px; }
     .workspace .panel { margin-top: 0; }
@@ -92,7 +93,7 @@
     .pdf-sheet { min-height: 100px; margin-bottom: 8px; background: white; }
     .pdf-sheet:not(:has(canvas)) { aspect-ratio: .707; }
     @media (min-width: 1001px) and (min-height: 500px) {
-      body { overflow: hidden; }
+      body:has(#monitor-screen:not([hidden])) { overflow: hidden; }
       main { box-sizing: border-box; height: 100dvh; display: flex; flex-direction: column; }
       #monitor-screen:not([hidden]) { display: flex; flex-direction: column; flex: 1; min-height: 0; }
       #monitor-screen > :not(.workspace) { flex-shrink: 0; }
@@ -129,22 +130,32 @@
       .toolbar, #feed { padding-inline: 12px; }
       .workspace { grid-template-columns: minmax(0, 1fr); }
     }
+      #meeting-lobby { display:flex; flex-direction:column; min-height:calc(100dvh - 28px); }
+    .lobby-title, .runtime-info { display:flex; align-items:center; gap:16px; }
+    .lobby-title { justify-content:space-between; border-bottom:2px solid #22685b; padding-bottom:8px; }
+    #meeting-lobby a { color:#164e43; }
+    #dashboard-meeting button, #meeting-lobby section button { border:1px solid #a2b8b1; border-radius:6px; background:white; padding:5px 10px; color:inherit; cursor:pointer; }
+    #dashboard-meeting button[value=create] { background:#22685b; color:white; }
+    #dashboard-meeting button:disabled { opacity:.55; cursor:default; }
+    #suite-open-rooms { padding:0; }
+    .runtime-info { margin-top:auto; padding:10px 0; border-top:1px solid #c3d4ce; font-size:.88rem; white-space:nowrap; overflow-x:auto; }
+    .runtime-info > * { flex:none; }
   </style>
   <script type="module" src="/app.js"></script>
 </head>
 <body>
   <main>
     <section id="meeting-lobby" aria-labelledby="meeting-lobby-title">
-      <h1 id="meeting-lobby-title">회의 개설·참여</h1>
+      <div class="lobby-title"><h1 id="meeting-lobby-title">회의 개설·참여</h1></div>
     <form id="dashboard-meeting" data-local-dashboard="__DASHBOARD_LOCAL_URL__" aria-label="대시보드 회의">
       <div id="suite-room-fields">
         <label>회의 이름 <input name="name" maxlength="64"></label>
         <label>참여 접속코드 <input name="code" type="password" maxlength="128"></label>
       </div>
-      <a href="/settings">설정</a>
       <button value="create" type="submit" disabled>회의 개설</button>
       <button id="open-local-monitor" type="button">자막 모니터링 열기</button>
     </form>
+    <div id="lobby-materials"></div>
     <section aria-labelledby="suite-room-title">
       <div id="suite-room-list-heading">
         <h2 id="suite-room-title">열린 회의</h2>
@@ -153,9 +164,9 @@
       </div>
       <ul id="suite-open-rooms"></ul>
     </section>
-      <div id="lobby-materials"></div>
-    </section>
     <div id="lobby-meeting-status"><output id="meeting-connection-status" aria-live="polite"></output></div>
+    <footer class="runtime-info"><span>Node.js · __NODE_STATUS__</span><span>cloudflared · __CLOUDFLARED_STATUS__</span><a href="__CLOUDFLARED_URL__" target="_blank" rel="noopener noreferrer">cloudflared Windows 다운로드</a></footer>
+    </section>
     <section id="monitor-screen" aria-label="자막 모니터링" hidden>
       <div id="monitor-meeting-bar">
       <button id="suite-close-room" type="button" hidden>회의 종료</button>
