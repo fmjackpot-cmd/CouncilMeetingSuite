@@ -1,16 +1,22 @@
 body { margin: 0; background: #f2f5f4; color: #172827; font: 1rem system-ui, sans-serif; }
 main { box-sizing: border-box; width: min(100% - 2rem, 58rem); margin: 2rem auto; }
-header, .search, li, .join-controls { display: flex; align-items: center; gap: .75rem; white-space: nowrap; }
+header, .search, .join-controls { display: flex; align-items: center; gap: .75rem; white-space: nowrap; }
 header { justify-content: space-between; }
 .search { margin-block: .75rem; }
 .search input { flex: 1; min-width: 0; }
 input, button { box-sizing: border-box; font: inherit; padding: .55rem .65rem; border: 1px solid #667b76; border-radius: .4rem; background: white; color: inherit; }
 ul { list-style: none; padding: 0; margin: 0; overflow-x: auto; }
-li { width: max-content; min-width: 100%; box-sizing: border-box; padding: .8rem; margin-block: .5rem; background: white; border-radius: .4rem; }
-li strong { flex: 1; min-width: 6rem; max-width: 22rem; overflow: hidden; text-overflow: ellipsis; }
-li small { flex: none; }
-li > span { flex: 0 0 7rem; }
-li form { display: flex; align-items: center; flex: none; gap: .75rem; margin: 0; }
+li {
+  display: grid;
+  grid-template-columns: minmax(8rem, 1fr) 8rem 8rem minmax(12rem, 1fr);
+  align-items: center;
+  gap: .75rem;
+  white-space: nowrap;
+  min-width: 41rem;
+  box-sizing: border-box; padding: .8rem; margin-block: .5rem; background: white; border-radius: .4rem; }
+li strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+li small { font-variant-numeric: tabular-nums; }
+li form { display: flex; align-items: center; min-width: 0; gap: .75rem; margin: 0; }
 .join-controls input { width: 8rem; }
-li output { display: block; font-size: .875rem; white-space: nowrap; }
+li output { display: block; overflow-x: auto; font-size: .875rem; white-space: nowrap; }
 li output:empty { display: none; }

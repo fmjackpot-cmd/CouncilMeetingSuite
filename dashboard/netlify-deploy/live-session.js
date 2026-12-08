@@ -439,7 +439,7 @@
       });
       if (response.status === 429) throw new Error('회의 요청이 너무 잦습니다. 잠시 후 다시 연결하거나 전송해주세요.');
       let result;
-      try { result = await response.json(); } catch { throw new Error('회의 서버가 없습니다. Functions를 포함해 Netlify에 배포해주세요.'); }
+      try { result = await response.json(); } catch { throw new Error('회의 서버 응답을 확인할 수 없습니다. 열린 회의 목록에서 다시 참여해주세요.'); }
       if (!response.ok) {
         const error = new Error(result.error || '회의 서버 연결에 실패했습니다.');
         error.state = result.state;
@@ -842,8 +842,10 @@
     });
     setRole('viewer');
     session.onStatus('offline');
-    const room = new URL(location.href).searchParams.get('room');
-    if (room) join(room, '').catch(error => {
+    const params = new URL(location.href).searchParams;
+    const room = params.get('room');
+    if (room && params.get('mode') === 'admin' && !directoryEndpoint) openMeeting('admin');
+    else if (room) join(room, '').catch(error => {
       session.onStatus('error', error.message);
       if (directoryEndpoint && (entryMode !== 'create' || !dialog.open)) openMeeting('viewer');
     });

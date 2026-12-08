@@ -7,7 +7,7 @@ const hash = (value, salt) => scryptSync(value, salt, 32).toString('hex');
 const same = (a, b) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 const summary = room => ({ id: room.id, name: room.name, online: Date.now() - room.lastSeen < 120000 });
 
-export function createDirectory({ store, registrationKey, domain, hashCode = hash, hashOwner = hash, allowAction = () => true }) {
+export function createDirectory({ store, registrationKey, adminKey, domain, hashCode = hash, hashOwner = hash, allowAction = () => true }) {
   const read = id => store.getWithMetadata(id, { type: 'json', consistency: 'strong' });
   return async request => {
     if (request.method === 'GET') {
@@ -48,6 +48,7 @@ export function createDirectory({ store, registrationKey, domain, hashCode = has
         const room = { id, name, host: body.host, salt, codeHash, ownerHash, open: true, lastSeen: 0 };
         const result = await store.setJSON('open/' + id, room, { onlyIfNew: true });
         if (result.modified) return json({ ...summary(room), ownerToken }, 201);
+        if (await store.hasOpenName?.(name)) return json({ error: '같은 이름의 열린 회의가 있습니다.' }, 409);
       }
       return json({ error: '회의 ID를 발급하지 못했습니다.' }, 503);
     }
@@ -56,6 +57,13 @@ export function createDirectory({ store, registrationKey, domain, hashCode = has
     const key = 'open/' + id;
     const entry = await read(key);
     const room = entry?.data;
+    const forceClose = body.action === 'force-close';
+    if (forceClose) {
+      if (!adminKey) return json({ error: 'Cloudflare Pages에 회의 관리 코드를 설정해주세요.' }, 503);
+      if (!same(bearer, Buffer.from('Bearer ' + adminKey).toString('hex'))) {
+        return json({ error: '회의 관리 코드를 확인해주세요.' }, 401);
+      }
+    }
     if (!room?.open) return json({ error: '열린 회의를 찾을 수 없습니다.' }, 404);
     if (body.action === 'join') {
       if (!room.lastSeen) return json({ error: '회의 자료를 준비 중입니다.' }, 409);
@@ -63,12 +71,12 @@ export function createDirectory({ store, registrationKey, domain, hashCode = has
           !same(await hashCode(body.code, room.salt), room.codeHash)) return json({ error: '접속코드를 확인해주세요.' }, 401);
       return json({ ...summary(room), origin: 'https://' + room.host + '.' + domain, lastPage: room.lastPage ?? null });
     }
-    if (!['heartbeat', 'close'].includes(body.action)) return json({ error: '잘못된 요청입니다.' }, 400);
+    if (!['heartbeat', 'close', 'force-close'].includes(body.action)) return json({ error: '잘못된 요청입니다.' }, 400);
     const authorization = request.headers.get('authorization') || '';
-    if (!/^Bearer [0-9a-f]{64}$/.test(authorization) || !same(await hashOwner(authorization.slice(7), room.salt), room.ownerHash)) {
+    if (!forceClose && (!/^Bearer [0-9a-f]{64}$/.test(authorization) || !same(await hashOwner(authorization.slice(7), room.salt), room.ownerHash))) {
       return json({ error: '회의 운영 권한을 확인해주세요.' }, 401);
     }
-    const updated = { ...room, open: body.action !== 'close', lastSeen: Date.now() };
+    const updated = { ...room, open: body.action === 'heartbeat', lastSeen: Date.now() };
     if (body.action === 'heartbeat' && Number.isSafeInteger(body.lastPage) && body.lastPage > 0) {
       updated.lastPage = body.lastPage;
     }

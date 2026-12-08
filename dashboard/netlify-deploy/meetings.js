@@ -4,7 +4,9 @@ const refresh = document.querySelector('#refresh');
 const status = document.querySelector('#status');
 const list = document.querySelector('#rooms');
 let rooms = [];
-search.value = new URL(location.href).searchParams.get('room') || '';
+const params = new URL(location.href).searchParams;
+const linkedRoom = params.get('room')?.toLowerCase();
+const adminLink = params.get('mode') === 'admin';
 
 function joinForm(room) {
   const form = document.createElement('form');
@@ -43,7 +45,9 @@ function joinForm(room) {
       const handoff = document.createElement('form');
       handoff.method = 'POST';
       handoff.action = target.href;
-      for (const [name, value] of Object.entries({ id: room.id, code: code.value })) {
+      const fields = { id: room.id, code: code.value };
+      if (adminLink && room.id === linkedRoom) fields.mode = 'admin';
+      for (const [name, value] of Object.entries(fields)) {
         const input = document.createElement('input');
         Object.assign(input, { type: 'hidden', name, value });
         handoff.append(input);
@@ -60,7 +64,10 @@ function joinForm(room) {
 }
 function render() {
   const query = search.value.trim().toLowerCase();
-  const matches = rooms.filter(room => room.name.toLowerCase().includes(query) || room.id.includes(query));
+  const matches = rooms.filter(room => room.name.toLowerCase().includes(query));
+  if (!query && linkedRoom) {
+    matches.sort((a, b) => Number(b.id === linkedRoom) - Number(a.id === linkedRoom));
+  }
   list.replaceChildren(...matches.map(room => {
     const row = document.createElement('li');
     const heading = document.createElement('strong');

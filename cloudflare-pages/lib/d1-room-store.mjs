@@ -6,6 +6,11 @@ export function createRoomStore(database) {
       ).all();
       return results;
     },
+    async hasOpenName(name) {
+      return Boolean(await database.prepare(
+        'SELECT 1 FROM suite_rooms WHERE open = 1 AND lower(trim(name)) = lower(trim(?)) LIMIT 1',
+      ).bind(name).first());
+    },
     async getWithMetadata(key) {
       const row = await database.prepare('SELECT data, etag FROM suite_rooms WHERE id = ?').bind(key.slice(5)).first();
       return row ? { data: JSON.parse(row.data), etag: row.etag } : null;
@@ -16,7 +21,9 @@ export function createRoomStore(database) {
       const values = [room.name, Number(room.open), room.lastSeen, JSON.stringify(room), etag];
       const statement = options.onlyIfNew
         ? database.prepare(`INSERT INTO suite_rooms (name, open, last_seen, data, etag, id)
-          VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`).bind(...values, id)
+          SELECT ?, ?, ?, ?, ?, ?
+          WHERE NOT EXISTS (SELECT 1 FROM suite_rooms WHERE open = 1 AND lower(trim(name)) = lower(trim(?)))
+          ON CONFLICT(id) DO NOTHING`).bind(...values, id, room.name)
         : database.prepare(`UPDATE suite_rooms SET name = ?, open = ?, last_seen = ?, data = ?, etag = ?
           WHERE id = ? AND etag = ?`).bind(...values, id, options.onlyIfMatch);
       const result = await statement.run();
