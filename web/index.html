@@ -19,6 +19,7 @@
     .csv-actions { display: flex; gap: 10px; align-items: center; white-space: nowrap; }
     .csv-actions a, #csv-import { color: #164e43; }
     #csv-import { padding: 0; border: 0; background: none; font: inherit; text-decoration: underline; cursor: pointer; }
+    [hidden] { display: none !important; }
     #dashboard-meeting { display: flex; align-items: center; gap: 6px 8px; margin-top: 8px; overflow-x: auto; }
     #dashboard-meeting > * { flex: none; white-space: nowrap; }
     #dashboard-meeting label { display: flex; align-items: center; gap: 4px 6px; }
@@ -116,6 +117,29 @@
 </head>
 <body>
   <main>
+    <section id="meeting-lobby" aria-labelledby="meeting-lobby-title">
+      <h1 id="meeting-lobby-title">회의 개설·참여</h1>
+    <form id="dashboard-meeting" aria-label="대시보드 회의">
+      <div id="suite-room-fields" hidden>
+        <label>회의 이름 <input name="name" maxlength="64"></label>
+        <label>참여 접속코드 <input name="code" type="password" maxlength="128"></label>
+        <label>열린 회의 <select id="suite-open-rooms"></select></label>
+      </div>
+      <a href="/settings">설정</a>
+      <label>회의 서버 주소 <input type="url" name="site" value="__DASHBOARD_LOCAL_URL__" required></label>
+      <label>회의 코드 <input name="room"></label>
+      <label>관리자 인증키 <input type="password" name="key" required></label>
+      <button value="create" type="submit">회의 개설</button>
+      <button value="join" type="submit">기존 회의 연결</button>
+
+    </form>
+      <div id="lobby-materials"></div>
+    </section>
+    <output id="meeting-connection-status" aria-live="polite"></output>
+    <section id="monitor-screen" aria-label="자막 모니터링" hidden>
+      <button id="suite-close-room" type="button" hidden>회의 종료</button>
+      <span id="suite-share-link"></span>
+      <button id="return-to-meetings" type="button">회의 화면으로 돌아가기</button>
     <header>
       <div>
         <h1>충북도의회 생방송 AI자막</h1>
@@ -135,15 +159,7 @@
         <input id="question-pdf" type="file" accept="application/pdf,.pdf" aria-label="예상질의 파일 선택">
       </div>
     </header>
-    <form id="dashboard-meeting" aria-label="대시보드 회의">
-      <a href="/settings">설정</a>
-      <label>회의 서버 주소 <input type="url" name="site" value="__DASHBOARD_LOCAL_URL__" required></label>
-      <label>회의 코드 <input name="room" required></label>
-      <label>관리자 인증키 <input type="password" name="key" required></label>
-      <button value="create" type="submit">회의 개설</button>
-      <button value="join" type="submit">기존 회의 연결</button>
-      <output aria-live="polite"></output>
-    </form>
+
     <div class="workspace">
     <section class="panel" aria-label="생방송 자막">
       <div class="toolbar">
@@ -188,6 +204,7 @@
       <div id="toc-number-buttons"></div>
     </aside>
     </div>
+    </section>
   </main>
 </body>
 </html>

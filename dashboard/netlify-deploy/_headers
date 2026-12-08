@@ -1,0 +1,12 @@
+/*
+  X-Content-Type-Options: nosniff
+/*.html
+  Cache-Control: public, max-age=0, must-revalidate
+/app.js
+  Cache-Control: public, max-age=0, must-revalidate
+/live-session.js
+  Cache-Control: public, max-age=0, must-revalidate
+/message-media.js
+  Cache-Control: public, max-age=0, must-revalidate
+/dashboard-config.js
+  Cache-Control: public, max-age=0, must-revalidate

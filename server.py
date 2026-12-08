@@ -38,6 +38,7 @@ MEETING_OPENER = build_opener(MeetingRedirectHandler)
 LOCAL_MEETING_OPENER = build_opener(ProxyHandler({}), MeetingRedirectHandler)
 
 
+SUITE_ROOMS_LOCK = threading.Lock()
 SITE = "https://tv.council.chungbuk.kr/"
 WEB = Path(__file__).resolve().parent / "web"
 FROZEN = getattr(sys, "frozen", False)
@@ -356,6 +357,9 @@ class Handler(BaseHTTPRequestHandler):
             self.settings()
             return
         url = urlsplit(self.path)
+        if url.path == "/api/suite-rooms":
+            self.suite_rooms()
+            return
         if url.path == "/api/captions":
             self.show_captions(parse_qs(url.query))
             return
@@ -542,6 +546,85 @@ class Handler(BaseHTTPRequestHandler):
             except (BrokenPipeError, ConnectionResetError):
                 pass
 
+    def suite_rooms(self, write=False):
+        origin = os.environ.get("SUITE_DIRECTORY_URL", "").strip().rstrip("/")
+        public_url = self.server.suite_public_url
+        registration_key = os.environ.get("SUITE_REGISTRATION_KEY", "").strip()
+        if not origin or not public_url or not (STORAGE_HOME / "managed-tunnel.txt").is_file():
+            self.send_json({"enabled": False})
+            return
+        try:
+            path = STORAGE_HOME / "suite-room-owners.json"
+            with SUITE_ROOMS_LOCK:
+                owners = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+                if not write:
+                    request = Request(origin + "/.netlify/functions/room-directory")
+                else:
+                    if self.headers.get("Origin") != "http://" + self.headers.get("Host", ""):
+                        self.send_error(403)
+                        return
+                    size = int(self.headers.get("Content-Length", "0"))
+                    if not 0 < size <= 4096:
+                        raise ValueError()
+                    body = json.loads(self.rfile.read(size))
+                    action = body.get("action")
+                    room = body.get("id")
+                    if action == "create" and registration_key:
+                        token = registration_key
+                        payload = {"action": action, "name": body["name"], "code": body["code"],
+                                   "host": urlsplit(public_url).hostname.split(".")[0]}
+                    elif action in ("heartbeat", "close") and room in owners:
+                        owner = owners[room]
+                        token = owner["token"] if isinstance(owner, dict) else owner
+                        payload = {"action": action, "id": room}
+                        if action == "heartbeat":
+                            with MEETING_OPENER.open(public_url + "/__suite/health", timeout=5) as health:
+                                if not json.load(health).get("ok"):
+                                    raise ValueError()
+                            if re.fullmatch(r"[abcdefghjkmnpqrstuvwxyz23456789]{5}", room):
+                                state_url = self.server.dashboard_url.rstrip("/") + "/.netlify/functions/meeting?room=" + room
+                                with LOCAL_MEETING_OPENER.open(state_url, timeout=5) as local:
+                                    state = json.load(local).get("state") or {}
+                                if type(state.get("pdfPage")) is int and state["pdfPage"] > 0:
+                                    payload["lastPage"] = state["pdfPage"]
+                    else:
+                        self.send_error(403)
+                        return
+                    request = Request(origin + "/.netlify/functions/room-directory", method="POST",
+                                      headers={"Content-Type": "application/json", "Authorization": "Bearer " + token},
+                                      data=json.dumps(payload).encode("utf-8"))
+                with MEETING_OPENER.open(request, timeout=12) as result:
+                    response = json.load(result)
+                if write and action == "close":
+                    local_request = Request(self.server.dashboard_url.rstrip("/") + "/__local/owner/meetings",
+                                            method="POST", headers={"Content-Type": "application/json"},
+                                            data=json.dumps({"action": "close", "room": room}).encode("utf-8"))
+                    try:
+                        with LOCAL_MEETING_OPENER.open(local_request, timeout=5):
+                            pass
+                    except HTTPError as error:
+                        if error.code != 404:
+                            raise
+                if write and (action in ("create", "close") or (action == "heartbeat" and not (isinstance(owners[room], dict) and owners[room].get("ready")))):
+                    if action == "create":
+                        owners[response["id"]] = {"token": response.pop("ownerToken"), "ready": False}
+                    elif action == "heartbeat":
+                        owners[room] = {"token": token, "ready": True}
+                    else:
+                        owners.pop(room, None)
+                    temporary = path.with_suffix(".tmp")
+                    temporary.write_text(json.dumps(owners), encoding="utf-8")
+                    temporary.replace(path)
+            self.send_json({"enabled": True, "directory": origin, **response})
+        except HTTPError as error:
+            try:
+                message = json.load(error).get("error")
+            except (OSError, ValueError):
+                message = None
+            self.send_json({"error": message or "회의 목록 요청이 실패했습니다."})
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            self.send_json({"error": "회의 목록 또는 터널 연결을 확인해주세요."})
+
     def forward_meeting(self, query):
         params = parse_qs(query)
         try:
@@ -603,6 +686,9 @@ class Handler(BaseHTTPRequestHandler):
         route = urlsplit(self.path)
         if route.path == "/api/caption-keywords":
             self.caption_keywords()
+            return
+        if route.path == "/api/suite-rooms":
+            self.suite_rooms(write=True)
             return
         if route.path == "/api/dashboard-meeting":
             self.forward_meeting(route.query)
@@ -810,6 +896,25 @@ def run_with_tray(server, url, dashboard_url, key_file, public_url):
         serving.join()
 
 
+def maintain_suite_rooms(server, stopped):
+    path = STORAGE_HOME / "suite-room-owners.json"
+    address = "http://127.0.0.1:" + str(server.server_port)
+    while not stopped.wait(45):
+        try:
+            with SUITE_ROOMS_LOCK:
+                owners = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+            for room, owner in owners.items():
+                if not isinstance(owner, dict) or not owner.get("ready"):
+                    continue
+                request = Request(address + "/api/suite-rooms", method="POST",
+                                  headers={"Origin": address, "Content-Type": "application/json"},
+                                  data=json.dumps({"action": "heartbeat", "id": room}).encode("utf-8"))
+                with LOCAL_MEETING_OPENER.open(request, timeout=20):
+                    pass
+        except (OSError, ValueError, TypeError):
+            continue
+
+
 def main():
     parser = argparse.ArgumentParser(description="충북도의회 생방송 AI자막 웹페이지")
     parser.add_argument("--port", type=int, default=8766 if FROZEN else 8765)
@@ -828,6 +933,9 @@ def main():
             WEB.parent, STORAGE_HOME, args.dashboard_port, args.tunnel_relay_port
     ) as (dashboard_url, key_file, public_url):
         server.dashboard_url = dashboard_url
+        server.suite_public_url = public_url
+        if public_url and (STORAGE_HOME / "managed-tunnel.txt").is_file():
+            threading.Thread(target=maintain_suite_rooms, args=(server, threading.Event()), daemon=True).start()
         print(f"Dashboard: {dashboard_url}", flush=True)
         print(f"Dashboard administrator key file: {key_file}", flush=True)
         if FROZEN:

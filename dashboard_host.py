@@ -1,16 +1,66 @@
+import json
 import os
 import queue
 import secrets
 import subprocess
 import threading
+import time
 from contextlib import contextmanager
-from suite_settings import find_cloudflared, public_origin, saved_url
+from suite_settings import find_cloudflared, provision_tunnel, public_origin, saved_url
 
+
+def supervise_tunnel(command, storage, output, stopped, idle_seconds=1800):
+    owners = storage / "suite-room-owners.json"
+    child = None
+    last_active = time.monotonic()
+    try:
+        while not stopped.is_set():
+            try:
+                active = owners.is_file() and bool(json.loads(owners.read_text(encoding="utf-8")))
+            except (OSError, ValueError):
+                active = True
+            now = time.monotonic()
+            if active:
+                last_active = now
+            if now - last_active < idle_seconds:
+                if child is None or child.poll() is not None:
+                    try:
+                        child = subprocess.Popen(command, stdout=output, stderr=output,
+                                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                    except OSError:
+                        child = None
+            elif child is not None and child.poll() is None:
+                stop_tunnel(child)
+                child = None
+            stopped.wait(5)
+    finally:
+        if child is not None and child.poll() is None:
+            stop_tunnel(child)
+
+
+def stop_tunnel(child):
+    child.terminate()
+    try:
+        child.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        child.kill()
+        child.wait()
 
 @contextmanager
 def dashboard_server(bundle, storage, port, relay_port=8889):
     public_url = ""
     tunnel_command = None
+    managed = (storage / "managed-tunnel.txt").is_file()
+    if not saved_url(storage) and find_cloudflared(storage):
+        try:
+            if os.environ.get("SUITE_DIRECTORY_URL") and os.environ.get("SUITE_REGISTRATION_KEY"):
+                storage.mkdir(parents=True, exist_ok=True)
+                (storage / "managed-tunnel.txt").touch()
+                managed = True
+            if managed:
+                provision_tunnel(storage, relay_port)
+        except (OSError, ValueError, KeyError, TypeError):
+            print("Automatic tunnel registration failed. Check the directory settings.", flush=True)
     configured_url = saved_url(storage)
     if configured_url:
         public_url = public_origin(configured_url)
@@ -25,7 +75,7 @@ def dashboard_server(bundle, storage, port, relay_port=8889):
     key_file = storage / "dashboard-admin-key.txt"
     try:
         with key_file.open("x", encoding="utf-8") as file:
-            file.write(secrets.token_urlsafe(24))
+            file.write("000000" if managed else secrets.token_urlsafe(24))
     except FileExistsError:
         pass
     log = storage / "dashboard.log"
@@ -34,7 +84,7 @@ def dashboard_server(bundle, storage, port, relay_port=8889):
             [str(bundle / "dashboard/runtime/node.exe"), str(bundle / "dashboard-entry.mjs"),
              str(port), str(storage / "dashboard-data"), str(key_file), public_url, str(relay_port)],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors,
-            env={**os.environ, "MEETING_ADMIN_KEY": key_file.read_text(encoding="utf-8").strip()},
+            env={**os.environ, "SUITE_MANAGED_RELAY": "1" if managed else "", "MEETING_ADMIN_KEY": key_file.read_text(encoding="utf-8").strip()},
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         ready = queue.Queue()
@@ -47,7 +97,17 @@ def dashboard_server(bundle, storage, port, relay_port=8889):
                 started = False
             if not started:
                 raise RuntimeError(f"Dashboard could not start on port {port}. See {log}")
-            if tunnel_command:
+            if tunnel_command and managed:
+                with (storage / "tunnel.log").open("a", encoding="utf-8") as output:
+                    stopped = threading.Event()
+                    worker = threading.Thread(target=supervise_tunnel, args=(tunnel_command, storage, output, stopped))
+                    worker.start()
+                    try:
+                        yield f"http://127.0.0.1:{port}/", key_file, public_url
+                    finally:
+                        stopped.set()
+                        worker.join()
+            elif tunnel_command:
                 with (storage / "tunnel.log").open("a", encoding="utf-8") as output:
                     tunnel = subprocess.Popen(tunnel_command, stdout=output, stderr=output,
                                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))

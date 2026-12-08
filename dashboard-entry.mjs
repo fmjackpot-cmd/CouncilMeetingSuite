@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { createRelayGate } from './managed-relay.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createLocalServer } from './dashboard/scripts/local-server.mjs';
 
@@ -21,6 +22,9 @@ const sessionScript = sessionSource
     (publicOrigin ? '      const url = new URL(' + JSON.stringify(publicOrigin.origin) + ');'
       : "      return '';\n      const url = new URL(location.href);"))
   .replace(originalOwnerMenu, 'const ownerEndpoint = null;')
+  .replace("el('start-admin').onclick = () => openMeeting('admin', null, 'create');",
+           "el('start-admin').onclick = () => openMeeting('admin');")
+  .replace("openMeeting('admin', file, 'create');", "openMeeting('admin');")
   .replace('회의에 연결한 뒤 주소를 복사해주세요.', '외부 접속 주소를 설정하고 회의에 연결한 뒤 복사해주세요.');
 const serveDashboard = server.listeners('request')[0];
 server.off('request', serveDashboard);
@@ -35,9 +39,28 @@ server.on('request', (request, response) => {
     serveDashboard(request, response);
   }
 });
-const relay = publicOrigin ? http.createServer((request, response) => {
+const relayGate = publicOrigin && process.env.SUITE_MANAGED_RELAY === '1'
+  ? createRelayGate({ directoryOrigin: process.env.SUITE_DIRECTORY_URL?.replace(/\/$/, ''), publicOrigin: publicOrigin.origin })
+  : null;
+const relay = publicOrigin ? http.createServer(async (request, response) => {
   if (!request.url.startsWith('/') || request.url.startsWith('//') || request.url.includes('\\')) {
     response.writeHead(400).end();
+    return;
+  }
+  if (relayGate && !await relayGate(request, response)) return;
+  if (relayGate && request.url === '/dashboard-config.js') {
+    response.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
+    response.end('window.DASHBOARD_CONFIG = ' + JSON.stringify({
+      meetingEndpoint: '/.netlify/functions/meeting', meetingDocumentEndpoint: '/.netlify/functions/meeting-document',
+      meetingTransport: 'sse', meetingEvents: '/__local/events',
+    }) + ';');
+    return;
+  }
+  if (relayGate && ['/', '/index.html'].includes(new URL(request.url, publicOrigin).pathname)) {
+    const html = readFileSync(new URL('./dashboard/netlify-deploy/index.html', import.meta.url), 'utf8')
+      .replaceAll('회의 개설', '관리자로 참여');
+    response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+    response.end(request.method === 'HEAD' ? undefined : html);
     return;
   }
   const headers = {...request.headers, host: publicOrigin.host};

@@ -1,7 +1,8 @@
 .build/
 node_modules/
-dist/
-dashboard/
+/dist/*
+!/dist/CouncilMeetingSuite.exe
+dashboard/runtime/
 dashboard-data/
 dashboard-admin-key.txt
 *.log
@@ -11,3 +12,8 @@ __pycache__/
 .env
 tunnel-token.txt
 tunnel-url.txt
+
+managed-tunnel.txt
+managed-tunnel-registration.json
+suite-room-owners.json
+suite-room-owners.tmp

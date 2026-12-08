@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 PDFJS = Path("node_modules/pdfjs-dist")
-EXE_VERSION = (1, 4, 1)
+EXE_VERSION = (1, 5, 0)
 
 
 def main():
@@ -46,7 +46,7 @@ def main():
         "--hidden-import", "pystray._win32",
         "--version-file", str(version_file),
     ]
-    assets = [Path("web"), Path("dashboard"), Path("dashboard-entry.mjs"), *(PDFJS / filename for filename in (
+    assets = [Path("web"), Path("dashboard"), Path("dashboard-entry.mjs"), Path("managed-relay.mjs"), *(PDFJS / filename for filename in (
         "build/pdf.min.mjs", "build/pdf.worker.min.mjs", "cmaps",
         "standard_fonts", "wasm", "LICENSE",
     ))]

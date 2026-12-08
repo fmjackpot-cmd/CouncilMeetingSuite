@@ -1,9 +1,11 @@
 import html
+import json
 import os
 import re
 import shutil
 from pathlib import Path
 from urllib.parse import urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
 CLOUDFLARED_DOWNLOAD_URL = "https://developers.cloudflare.com/tunnel/downloads/#windows"
@@ -71,3 +73,37 @@ def save_settings(storage, fields):
             temporary = target.with_suffix(".tmp")
             temporary.write_text(value, encoding="utf-8")
             temporary.replace(target)
+
+
+def provision_tunnel(storage, relay_port):
+    """Register this PC once and save its dedicated connector settings."""
+    endpoint = os.environ.get("SUITE_DIRECTORY_URL", "").strip()
+    registration_key = os.environ.get("SUITE_REGISTRATION_KEY", "").strip()
+    pending = storage / "managed-tunnel-registration.json"
+    if pending.is_file():
+        result = json.loads(pending.read_text(encoding="utf-8"))
+    else:
+        if not endpoint or not registration_key:
+            return
+        if relay_port != 8889:
+            raise ValueError("자동 발급 터널은 기본 포트 8889를 사용합니다.")
+        request = Request(public_origin(endpoint) + "/.netlify/functions/provision-tunnel",
+                          method="POST", data=b"",
+                          headers={"Authorization": "Bearer " + registration_key})
+
+        class NoRedirect(HTTPRedirectHandler):
+            def redirect_request(self, req, fp, code, msg, headers, newurl):
+                return None
+
+        with build_opener(NoRedirect).open(request, timeout=45) as response:
+            result = json.loads(response.read(16384))
+    url, token = result["url"], result["token"]
+    if (relay_port != 8889 or not re.fullmatch(r"https://[abcdefghjkmnpqrstuvwxyz23456789]{5}\..+", url)
+            or not re.fullmatch(r"[A-Za-z0-9_+=/.-]+", token)):
+        raise ValueError("발급된 터널 정보를 확인할 수 없습니다.")
+    if not pending.is_file():
+        storage.mkdir(parents=True, exist_ok=True)
+        with pending.open("x", encoding="utf-8") as output:
+            json.dump(result, output)
+    save_settings(storage, {"url": [url], "token": [token]})
+    pending.unlink()
