@@ -1,4 +1,4 @@
-"""Build the self-contained Windows release from the current project files."""
+"""Build the Windows app with its Node.js runtime."""
 
 import os
 import subprocess
@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 PDFJS = Path("node_modules/pdfjs-dist")
-EXE_VERSION = (1, 5, 0)
+EXE_VERSION = (1, 5, 5)
 
 
 def main():
@@ -30,7 +30,7 @@ def main():
       StringStruct('FileVersion', '{version}'),
       StringStruct('ProductName', 'CouncilCaptions'),
       StringStruct('ProductVersion', '{version}'),
-      StringStruct('OriginalFilename', 'CouncilMeetingSuite.exe')
+      StringStruct('OriginalFilename', 'CouncilMeetingSuite-{version}.exe')
     ])]),
     VarFileInfo([VarStruct('Translation', [1042, 1200])])
   ]
@@ -40,13 +40,17 @@ def main():
     )
     flags = [
         sys.executable, "-m", "PyInstaller", "--onefile", "--windowed",
-        "--noconfirm", "--noupx", "--name", "CouncilMeetingSuite",
+        "--noconfirm", "--noupx", "--name", f"CouncilMeetingSuite-{version}",
         "--distpath", "dist", "--workpath", ".build/pyinstaller", "--specpath", ".build",
         "--exclude-module", "kiwipiepy_model", "--copy-metadata", "kiwipiepy",
         "--hidden-import", "pystray._win32",
         "--version-file", str(version_file),
     ]
-    assets = [Path("web"), Path("dashboard"), Path("dashboard-entry.mjs"), Path("managed-relay.mjs"), *(PDFJS / filename for filename in (
+    for module in ("scipy", "pandas", "matplotlib", "IPython", "notebook", "jupyter", "tkinter",
+                   "PIL.AvifImagePlugin", "PIL._avif"):
+        flags.extend(["--exclude-module", module])
+    assets = [Path("web"), Path("dashboard/netlify"), Path("dashboard/netlify-deploy"), Path("dashboard/scripts"), Path("dashboard/runtime"),
+              Path("dashboard-entry.mjs"), Path("managed-relay.mjs"), *(PDFJS / filename for filename in (
         "build/pdf.min.mjs", "build/pdf.worker.min.mjs", "cmaps",
         "standard_fonts", "wasm", "LICENSE",
     ))]

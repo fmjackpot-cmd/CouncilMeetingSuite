@@ -269,26 +269,7 @@ async function showPdfRange(book, start, end, focus = start, title = "") {
 
 let selectedMeetingPage;
 const meetingForm = document.querySelector("#dashboard-meeting");
-const meetingFormStorageKey = "council-captions.dashboard-meeting";
-const meetingFormFields = ["site", "room", "key"];
-try {
-  const saved = JSON.parse(sessionStorage.getItem(meetingFormStorageKey) ?? "{}");
-  for (const name of meetingFormFields) {
-    if (typeof saved?.[name] === "string") meetingForm.elements.namedItem(name).value = saved[name];
-  }
-} catch {
-  // Keep the form usable when browser storage is unavailable.
-}
-
-function saveMeetingForm() {
-  const fields = Object.fromEntries(meetingFormFields.map(name => [name, meetingForm.elements.namedItem(name).value]));
-  try {
-    sessionStorage.setItem(meetingFormStorageKey, JSON.stringify(fields));
-  } catch {
-    // The current inputs remain usable without browser storage.
-  }
-}
-meetingForm.addEventListener("input", saveMeetingForm);
+const localDashboard = meetingForm.dataset.localDashboard;
 const meetingStatus = document.querySelector("#meeting-connection-status");
 const meetingSendStatus = document.querySelector("#meeting-send-status");
 const controllerId = crypto.randomUUID();
@@ -302,12 +283,21 @@ const meetingMaterials = [...monitorHeader.querySelectorAll(".source-picker")];
 function showMonitor(show) {
   const materialsTarget = show ? monitorHeader : lobbyMaterials;
   materialsTarget.append(...meetingMaterials);
+  const statusTarget = document.querySelector(show ? "#monitor-meeting-bar" : "#lobby-meeting-status");
+  statusTarget.prepend(meetingStatus);
   meetingLobby.hidden = show;
   monitorScreen.hidden = !show;
-  (show ? document.querySelector("#return-to-meetings") : meetingForm.elements.namedItem("room")).focus();
+  (show ? document.querySelector("#return-to-meetings") : meetingForm.elements.namedItem("name")).focus();
+  if (show && !csvGroups) feed.scrollTop = feed.scrollHeight;
 }
 
 lobbyMaterials.append(...meetingMaterials);
+document.querySelector("#open-local-monitor").addEventListener("click", () => {
+  meetingStatus.textContent = "";
+  suiteClose.hidden = true;
+  suiteLink.replaceChildren();
+  showMonitor(true);
+});
 document.querySelector("#return-to-meetings").addEventListener("click", () => {
   connectedMeeting = null;
   meetingStatus.textContent = "";
@@ -318,7 +308,8 @@ const pdfIds = new WeakMap();
 let pendingMeetingUploads;
 let suiteEnabled = false;
 let suiteDirectory = "";
-const suiteFields = document.querySelector("#suite-room-fields");
+const rememberedRoomKey = "council-suite.last-meeting";
+const meetingButtons = meetingForm.querySelectorAll("button[type=submit]");
 const suiteList = document.querySelector("#suite-open-rooms");
 const suiteClose = document.querySelector("#suite-close-room");
 const suiteLink = document.querySelector("#suite-share-link");
@@ -332,23 +323,77 @@ async function suiteRoomRequest(payload) {
   return result;
 }
 
-async function refreshSuiteRooms() {
+async function refreshSuiteRooms(resume = false) {
   const result = await suiteRoomRequest();
   suiteEnabled = result.enabled;
   suiteDirectory = result.directory || "";
-  suiteFields.hidden = !suiteEnabled;
-  if (!suiteEnabled) return;
-  suiteList.replaceChildren(new Option("열린 회의 선택", ""), ...result.rooms.map(room =>
-    new Option(room.name + " · " + room.id.toUpperCase(), room.id)));
+  for (const button of meetingButtons) button.disabled = !suiteEnabled;
+  suiteListStatus.textContent = "";
+  if (!suiteEnabled) {
+    suiteList.replaceChildren();
+    meetingStatus.textContent = result.reason || "외부 회의를 열려면 설정에서 운영자 등록과 터널 연결을 완료하세요.";
+    return;
+  }
+  const owned = new Set(result.ownedRoomIds);
+  const localRooms = result.rooms.filter(room => owned.has(room.id));
+  const localButtons = new Map();
+  suiteList.replaceChildren(...result.rooms.map(room => {
+    const row = document.createElement("li");
+    const name = document.createElement("strong");
+    name.textContent = room.name;
+    name.title = room.name;
+    const id = document.createElement("span");
+    id.textContent = "회의 ID " + room.id.toUpperCase();
+    const status = document.createElement("span");
+    status.textContent = room.online ? "자료 연결됨" : "자료 연결 끊김";
+    row.append(name, id, status);
+    if (owned.has(room.id)) {
+      const join = document.createElement("button");
+      join.type = "submit";
+      join.value = "join";
+      join.dataset.room = room.id;
+      join.setAttribute("form", meetingForm.id);
+      join.textContent = "기존 회의 연결";
+      localButtons.set(room.id, join);
+      row.append(join);
+    } else {
+      const join = document.createElement("a");
+      const url = new URL("/", suiteDirectory);
+      url.searchParams.set("room", room.id);
+      join.href = url.href;
+      join.target = "_blank";
+      join.rel = "noopener";
+      join.textContent = "웹에서 참여";
+      row.append(join);
+    }
+    return row;
+  }));
+  suiteListStatus.textContent = result.rooms.length ? "" : "열린 회의가 없습니다.";
+  if (!resume || !monitorScreen.hidden || !localRooms.length) return;
+  let remembered = null;
+  try { remembered = localStorage.getItem(rememberedRoomKey); } catch {}
+  const previousRoom = localRooms.find(room => room.id === remembered) ?? (localRooms.length === 1 ? localRooms[0] : null);
+  if (previousRoom) meetingForm.requestSubmit(localButtons.get(previousRoom.id));
 }
 
-suiteList.addEventListener("change", () => {
-  meetingForm.elements.room.value = suiteList.value;
+const refreshSuiteButton = document.querySelector("#refresh-suite-rooms");
+const suiteListStatus = document.querySelector("#suite-room-list-status");
+refreshSuiteButton.addEventListener("click", async () => {
+  refreshSuiteButton.disabled = true;
+  try {
+    await refreshSuiteRooms();
+  } catch (error) {
+    suiteListStatus.textContent = error.message;
+  } finally {
+    refreshSuiteButton.disabled = false;
+  }
 });
+
 suiteClose.addEventListener("click", async () => {
   if (!connectedMeeting?.managed || !confirm("회의를 종료할까요?")) return;
   try {
     await suiteRoomRequest({action: "close", id: connectedMeeting.room});
+    try { localStorage.removeItem(rememberedRoomKey); } catch {}
     connectedMeeting = null;
     showMonitor(false);
     meetingStatus.textContent = "회의를 종료했습니다.";
@@ -360,14 +405,15 @@ suiteClose.addEventListener("click", async () => {
 setInterval(() => {
   if (connectedMeeting?.managed) suiteRoomRequest({action: "heartbeat", id: connectedMeeting.room}).catch(() => {});
 }, 60000);
-refreshSuiteRooms().catch(error => { meetingStatus.textContent = error.message; });
+refreshSuiteRooms(true).catch(error => { meetingStatus.textContent = error.message; });
 
 async function meetingRequest(connection, endpoint, {body, headers, params, read, binary} = {}) {
   const url = new URL("/.netlify/functions/" + endpoint, connection.site);
   url.search = new URLSearchParams({room: connection.room, ...params});
   const query = new URLSearchParams({target: url.href, read: read ? "1" : "0"});
+  if (connection.localAuth) query.set("localAuth", "1");
   const response = await fetch("/api/dashboard-meeting?" + query, {
-    method: "POST", body, headers: {Authorization: "Bearer " + connection.key, ...headers},
+    method: "POST", body, headers: {...(connection.localAuth ? {} : {Authorization: "Bearer " + connection.key}), ...headers},
   });
   if (binary && response.ok) {
     if (!["application/pdf", "application/octet-stream"].includes(response.headers.get("Content-Type"))) {
@@ -549,18 +595,17 @@ function referenceDraft(connection, selection) {
 
 meetingForm.addEventListener("submit", async event => {
   event.preventDefault();
-  saveMeetingForm();
   if (meetingForm.dataset.busy) return;
   meetingForm.dataset.busy = "true";
   const action = event.submitter?.value;
   const status = action === "send" ? meetingSendStatus : meetingStatus;
-  const {site, room, key, name, code} = Object.fromEntries(new FormData(meetingForm));
-  const connection = {site, room: room.trim(), key: key.trim()};
+  const {name, code} = Object.fromEntries(new FormData(meetingForm));
+  const connection = {site: localDashboard, room: action === "send" ? connectedMeeting?.room : event.submitter?.dataset.room, localAuth: true};
   let reservedRoom;
   try {
     if (action === "send") {
       status.textContent = "";
-      if (!connectedMeeting || Object.keys(connection).some(key => connection[key] !== connectedMeeting[key])) {
+      if (!connectedMeeting) {
         throw new Error("먼저 회의를 개설하거나 연결하세요.");
       }
       const selection = selectedMeetingPage;
@@ -586,19 +631,16 @@ meetingForm.addEventListener("submit", async event => {
     }
     connectedMeeting = null;
     let state;
+    if (!suiteEnabled) throw new Error("먼저 외부 접속 설정을 확인하세요.");
+    if (action === "join" && !connection.room) throw new Error("연결할 회의를 선택하세요.");
     if (action === "create") {
       await Promise.all([materialsReady, browserBooksReady]);
       const selected = selectedBooks();
       const book = selected.find(item => item.kind === "questions");
       if (!book) throw new Error("먼저 예상질의답변서를 선택하세요.");
-      if (suiteEnabled) {
-        reservedRoom = await suiteRoomRequest({action: "create", name: name.trim(), code});
-        connection.room = reservedRoom.id;
-        meetingForm.elements.room.value = connection.room;
-        saveMeetingForm();
-      } else if (!connection.room) {
-        throw new Error("회의 코드를 입력하세요.");
-      }
+      if (!name.trim() || !code.trim()) throw new Error("회의 이름과 참여 접속코드를 입력하세요.");
+      reservedRoom = await suiteRoomRequest({action: "create", name: name.trim(), code});
+      connection.room = reservedRoom.id;
       const referenceBooks = selected.filter(item => item.kind !== "questions");
       const authentication = await writeMeeting(connection, {action: "authenticate", create: true});
       if (referenceBooks.length && authentication.supportsReferences !== true) {
@@ -626,7 +668,8 @@ meetingForm.addEventListener("submit", async event => {
     const failures = action === "create" ? [] : await syncMeetingMaterials(connection, state);
     connectedMeeting = {...connection, documentId: state.documentId,
       references: state.referenceDocuments ?? [], links: state.referenceLinks ?? {}, drafts: new Map()};
-    connectedMeeting.managed = Boolean(reservedRoom || (suiteEnabled && suiteList.value === connection.room));
+    connectedMeeting.managed = Boolean(reservedRoom || action === "join");
+    if (connectedMeeting.managed) { try { localStorage.setItem(rememberedRoomKey, connection.room); } catch {} }
     suiteClose.hidden = !connectedMeeting.managed;
     suiteLink.replaceChildren();
     if (connectedMeeting.managed) {
@@ -640,12 +683,17 @@ meetingForm.addEventListener("submit", async event => {
         .catch(() => { meetingStatus.textContent = url.href; }));
       suiteLink.append(copy);
     }
-    if (connectedMeeting.managed) suiteRoomRequest({action: "heartbeat", id: connection.room}).catch(() => {});
+
     showMonitor(true);
     if (failures.length) {
       meetingStatus.textContent = "연결 완료 · 원자료 동기화 실패: " + failures.join(", ");
     } else {
       meetingStatus.textContent = "연결 및 자료 동기화 완료";
+    }
+    try {
+      await suiteRoomRequest({action: "heartbeat", id: connection.room});
+    } catch (error) {
+      meetingStatus.textContent = "자료 연결 완료 · 웹 회의 목록 공개 대기: " + error.message;
     }
   } catch (error) {
     if (reservedRoom) await suiteRoomRequest({action: "close", id: reservedRoom.id}).catch(() => {});

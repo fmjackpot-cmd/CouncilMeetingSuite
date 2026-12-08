@@ -13,7 +13,7 @@ import tempfile
 import threading
 import time
 import webbrowser
-from contextlib import closing
+from contextlib import closing, nullcontext
 from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
 from http.client import HTTPException
@@ -25,7 +25,7 @@ from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_ope
 
 import caption_nlp
 from dashboard_host import dashboard_server
-from suite_settings import CLOUDFLARED_DOWNLOAD_URL, find_cloudflared, render_settings, saved_url, save_settings
+from suite_settings import CLOUDFLARED_DOWNLOAD_URL, directory_settings, find_cloudflared, find_node, render_settings, saved_url, save_settings
 import materials
 
 
@@ -342,14 +342,15 @@ class Handler(BaseHTTPRequestHandler):
                 size = int(self.headers.get("Content-Length", "0"))
                 if not 0 < size <= 32768:
                     raise ValueError("설정 요청 크기가 올바르지 않습니다.")
-                fields = parse_qs(self.rfile.read(size).decode("ascii"), keep_blank_values=True, max_num_fields=3)
+                fields = parse_qs(self.rfile.read(size).decode("ascii"), keep_blank_values=True, max_num_fields=5)
                 save_settings(STORAGE_HOME, fields)
                 message = "설정을 저장했습니다. 앱을 종료한 뒤 다시 실행하세요."
             except ValueError as error:
                 message = str(error)
             except OSError:
                 message = "설정 파일을 저장할 수 없습니다."
-        body = render_settings((WEB / "settings.html").read_text(encoding="utf-8"), STORAGE_HOME, message)
+        body = render_settings((WEB / "settings.html").read_text(encoding="utf-8"), STORAGE_HOME, message,
+                               node_ready=bool(self.server.dashboard_url))
         self.send_body(body.encode("utf-8"), "text/html")
 
     def do_GET(self):
@@ -547,11 +548,11 @@ class Handler(BaseHTTPRequestHandler):
                 pass
 
     def suite_rooms(self, write=False):
-        origin = os.environ.get("SUITE_DIRECTORY_URL", "").strip().rstrip("/")
+        origin, registration_key = directory_settings(STORAGE_HOME)
         public_url = self.server.suite_public_url
-        registration_key = os.environ.get("SUITE_REGISTRATION_KEY", "").strip()
         if not origin or not public_url or not (STORAGE_HOME / "managed-tunnel.txt").is_file():
-            self.send_json({"enabled": False})
+            reason = "Node.js 런타임을 설치한 뒤 프로그램을 다시 실행하세요." if not self.server.dashboard_url else ""
+            self.send_json({"enabled": False, "reason": reason})
             return
         try:
             path = STORAGE_HOME / "suite-room-owners.json"
@@ -578,7 +579,9 @@ class Handler(BaseHTTPRequestHandler):
                         token = owner["token"] if isinstance(owner, dict) else owner
                         payload = {"action": action, "id": room}
                         if action == "heartbeat":
-                            with MEETING_OPENER.open(public_url + "/__suite/health", timeout=5) as health:
+                            check = Request(public_url + "/__suite/health",
+                                            headers={"User-Agent": "CouncilMeetingSuite/1.5.2", "Accept": "application/json"})
+                            with MEETING_OPENER.open(check, timeout=5) as health:
                                 if not json.load(health).get("ok"):
                                     raise ValueError()
                             if re.fullmatch(r"[abcdefghjkmnpqrstuvwxyz23456789]{5}", room):
@@ -615,6 +618,8 @@ class Handler(BaseHTTPRequestHandler):
                     temporary = path.with_suffix(".tmp")
                     temporary.write_text(json.dumps(owners), encoding="utf-8")
                     temporary.replace(path)
+            if not write:
+                response["ownedRoomIds"] = list(owners)
             self.send_json({"enabled": True, "directory": origin, **response})
         except HTTPError as error:
             try:
@@ -649,6 +654,21 @@ class Handler(BaseHTTPRequestHandler):
         headers = {key: self.headers[key] for key in (
             "Authorization", "Content-Type", "X-Pdf-Name", "X-Document-Type"
         ) if key in self.headers}
+        if params.get("localAuth") == ["1"]:
+            monitor_hosts = (f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}")
+            if not self.server.dashboard_url:
+                self.send_error(503)
+                return
+            dashboard = urlsplit(self.server.dashboard_url)
+            if (self.headers.get("Host") not in monitor_hosts or not local
+                    or target.netloc != dashboard.netloc or target.fragment):
+                self.send_error(403)
+                return
+            try:
+                headers["Authorization"] = "Bearer " + self.server.dashboard_key_file.read_text(encoding="utf-8").strip()
+            except OSError:
+                self.send_error(503)
+                return
         method = "GET" if params.get("read") == ["1"] else "POST"
         if local:
             target = target._replace(netloc=f"127.0.0.1:{port or 80}")
@@ -881,8 +901,8 @@ def run_with_tray(server, url, dashboard_url, key_file, public_url):
                         pystray.Menu(
                             pystray.MenuItem("모니터링 열기", open_view, default=True),
                             pystray.MenuItem("설정 열기", lambda: webbrowser.open(url + "settings")),
-                            pystray.MenuItem("대시보드 열기", lambda: webbrowser.open(dashboard_url)),
-                            pystray.MenuItem("대시보드 관리자 키 확인", lambda: os.startfile(key_file)),
+                            pystray.MenuItem("대시보드 열기", lambda: webbrowser.open(dashboard_url), visible=bool(dashboard_url)),
+                            pystray.MenuItem("대시보드 관리자 키 확인", lambda: os.startfile(key_file), visible=bool(key_file)),
                             pystray.MenuItem("외부 대시보드 열기", lambda: webbrowser.open(public_url),
                                              visible=bool(public_url)),
                             pystray.MenuItem("서버 종료", exit_app),
@@ -929,10 +949,15 @@ def main():
         server = CaptionServer(("127.0.0.1", args.port), Handler)
     except OSError as error:
         parser.exit(1, f"포트 {args.port}에서 시작하지 못했습니다. 실행 중인 자막 서버를 확인하세요. ({error})\n")
-    with server, dashboard_server(
-            WEB.parent, STORAGE_HOME, args.dashboard_port, args.tunnel_relay_port
-    ) as (dashboard_url, key_file, public_url):
+    node = find_node(STORAGE_HOME, APP_HOME, WEB.parent)
+    if node:
+        dashboard_context = dashboard_server(WEB.parent, STORAGE_HOME, args.dashboard_port, args.tunnel_relay_port, node=node)
+    else:
+        dashboard_context = nullcontext(("", None, ""))
+        print("Node.js runtime is missing. Caption monitoring remains available.", flush=True)
+    with server, dashboard_context as (dashboard_url, key_file, public_url):
         server.dashboard_url = dashboard_url
+        server.dashboard_key_file = key_file
         server.suite_public_url = public_url
         if public_url and (STORAGE_HOME / "managed-tunnel.txt").is_file():
             threading.Thread(target=maintain_suite_rooms, args=(server, threading.Event()), daemon=True).start()
@@ -956,7 +981,7 @@ def main():
         if args.open:
             def open_startup_pages():
                 webbrowser.open(url)
-                if saved_url(STORAGE_HOME) and not find_cloudflared(STORAGE_HOME):
+                if (saved_url(STORAGE_HOME) or directory_settings(STORAGE_HOME)[1]) and not find_cloudflared(STORAGE_HOME):
                     webbrowser.open(CLOUDFLARED_DOWNLOAD_URL)
 
             threading.Thread(target=open_startup_pages, daemon=True).start()

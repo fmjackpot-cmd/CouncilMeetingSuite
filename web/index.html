@@ -21,11 +21,24 @@
     #csv-import { padding: 0; border: 0; background: none; font: inherit; text-decoration: underline; cursor: pointer; }
     [hidden] { display: none !important; }
     #dashboard-meeting { display: flex; align-items: center; gap: 6px 8px; margin-top: 8px; overflow-x: auto; }
+    #lobby-materials { display: flex; align-items: center; gap: 16px; margin-top: 12px; overflow-x: auto; }
+    #lobby-materials .source-picker { flex: 1 0 20rem; grid-template-columns: auto minmax(0, 1fr) 5.25rem; }
+    #lobby-materials .source-picker-heading { grid-column: auto; }
+    #lobby-materials .source-status { display: none; }
+    #suite-room-list-heading { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+    #suite-room-list-heading h2 { font-size: 1rem; margin: 0; }
+    #suite-open-rooms { overflow-x: auto; margin: 4px 0 0; }
+    #suite-open-rooms li { display: flex; align-items: center; gap: 12px; min-width: 26rem; white-space: nowrap; padding: 6px 8px; }
+    #suite-open-rooms strong { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+    #suite-open-rooms li span, #suite-open-rooms li button, #suite-open-rooms li a { flex: none; }
+    #suite-room-fields { display: flex; gap: 8px; align-items: center; }
     #dashboard-meeting > * { flex: none; white-space: nowrap; }
     #dashboard-meeting label { display: flex; align-items: center; gap: 4px 6px; }
     #dashboard-meeting input { box-sizing: border-box; width: 11rem; max-width: 100%; }
     #dashboard-meeting input[name=site] { width: 14rem; }
     #dashboard-meeting output:empty, #search-status:empty { display: none; }
+    #monitor-meeting-bar { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; overflow-x: auto; white-space: nowrap; }
+    #monitor-meeting-bar > * { flex: none; }
     .workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .85fr) minmax(0, 1.55fr) minmax(11rem, .65fr); gap: 16px; align-items: start; margin-top: 12px; }
     .workspace .panel { margin-top: 0; }
     .source-picker { display: grid; grid-template-columns: minmax(0, 1fr) 5.25rem; gap: 4px 8px; align-items: center; min-width: 0; }
@@ -81,13 +94,16 @@
     @media (min-width: 1001px) and (min-height: 500px) {
       body { overflow: hidden; }
       main { box-sizing: border-box; height: 100dvh; display: flex; flex-direction: column; }
+      #monitor-screen:not([hidden]) { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+      #monitor-screen > :not(.workspace) { flex-shrink: 0; }
+      #monitor-screen > button { align-self: flex-start; }
       .workspace { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
       .workspace > .panel, .workspace > .results {
         min-height: 0; overflow: hidden; display: flex; flex-direction: column;
       }
       .toolbar, .results > :not(#results):not(#viewer-page) { flex-shrink: 0; }
       #feed, #results, #viewer-page {
-        flex: 1; min-height: 0; height: auto; max-height: none; overscroll-behavior: contain;
+        flex: 1; min-height: 0; height: auto; max-height: none; overflow: auto; overscroll-behavior: contain;
       }
     }
     @media (max-width: 1000px) {
@@ -97,7 +113,8 @@
     .caption-search { font: inherit; color: inherit; text-align: left; padding: 0; border: 0; background: none; white-space: pre-wrap; overflow-wrap: anywhere; cursor: pointer; }
     .caption-search:hover, .caption-search[aria-pressed=true] { color: #164e43; text-decoration: underline; }
     #rows-mode[hidden], #csv-meeting[hidden] { display: none; }
-    #feed { height: min(65vh, 650px); overflow: auto; padding: 0 20px; }
+    #feed { overflow: auto; padding: 0 20px; }
+    @media (max-width: 1000px), (max-height: 499px) { #feed { height: min(65vh, 650px); } }
     #empty { margin: 30px 0; color: #4c6267; }
     ol { list-style: none; margin: 0; padding: 0; }
     li { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: 12px; padding: 14px 0; border-bottom: 1px solid #e0e8e5; }
@@ -119,27 +136,32 @@
   <main>
     <section id="meeting-lobby" aria-labelledby="meeting-lobby-title">
       <h1 id="meeting-lobby-title">회의 개설·참여</h1>
-    <form id="dashboard-meeting" aria-label="대시보드 회의">
-      <div id="suite-room-fields" hidden>
+    <form id="dashboard-meeting" data-local-dashboard="__DASHBOARD_LOCAL_URL__" aria-label="대시보드 회의">
+      <div id="suite-room-fields">
         <label>회의 이름 <input name="name" maxlength="64"></label>
         <label>참여 접속코드 <input name="code" type="password" maxlength="128"></label>
-        <label>열린 회의 <select id="suite-open-rooms"></select></label>
       </div>
       <a href="/settings">설정</a>
-      <label>회의 서버 주소 <input type="url" name="site" value="__DASHBOARD_LOCAL_URL__" required></label>
-      <label>회의 코드 <input name="room"></label>
-      <label>관리자 인증키 <input type="password" name="key" required></label>
-      <button value="create" type="submit">회의 개설</button>
-      <button value="join" type="submit">기존 회의 연결</button>
-
+      <button value="create" type="submit" disabled>회의 개설</button>
+      <button id="open-local-monitor" type="button">자막 모니터링 열기</button>
     </form>
+    <section aria-labelledby="suite-room-title">
+      <div id="suite-room-list-heading">
+        <h2 id="suite-room-title">열린 회의</h2>
+        <button id="refresh-suite-rooms" type="button">새로고침</button>
+        <span id="suite-room-list-status" role="status"></span>
+      </div>
+      <ul id="suite-open-rooms"></ul>
+    </section>
       <div id="lobby-materials"></div>
     </section>
-    <output id="meeting-connection-status" aria-live="polite"></output>
+    <div id="lobby-meeting-status"><output id="meeting-connection-status" aria-live="polite"></output></div>
     <section id="monitor-screen" aria-label="자막 모니터링" hidden>
+      <div id="monitor-meeting-bar">
       <button id="suite-close-room" type="button" hidden>회의 종료</button>
       <span id="suite-share-link"></span>
       <button id="return-to-meetings" type="button">회의 화면으로 돌아가기</button>
+      </div>
     <header>
       <div>
         <h1>충북도의회 생방송 AI자막</h1>

@@ -1,6 +1,6 @@
 # Cloudflare 처음 설정 안내서
 
-**의회자막·예상질의 대시보드 통합본 1.5.0의 터널 자동 발급 방식**입니다. 구입 도메인은 `enylyn.stream`으로 가정합니다. `council-demo.netlify.app`은 Netlify에 표시된 실제 사이트 주소로 바꿔 입력하세요.
+**의회자막·예상질의 대시보드 통합본 1.5.4의 터널 자동 발급 방식**입니다. 구입 도메인은 `enylyn.stream`으로 가정합니다. `council-demo.netlify.app`은 Netlify에 표시된 실제 사이트 주소로 바꿔 입력하세요.
 
 | 주소 예시 | 용도 | 만드는 곳 |
 |---|---|---|
@@ -82,15 +82,11 @@ Netlify 프로젝트에서 **Project configuration → Environment variables →
 
 ## 6. 운영자 PC 한 대에서 자동 발급 확인
 
+대시보드용 Node.js는 통합 실행파일에 포함됩니다.
+
 1. [cloudflared Windows 다운로드](https://developers.cloudflare.com/tunnel/downloads/#windows)에서 Windows 64비트 MSI를 설치합니다. 통합 프로그램이 터널을 시작합니다.
-2. Windows 검색에서 **계정의 환경 변수 편집**을 열고, **사용자 변수 → 새로 만들기**로 다음 두 값을 추가합니다.
-
-| 변수 이름 | 입력할 값 |
-|---|---|
-| `SUITE_DIRECTORY_URL` | `https://meet.enylyn.stream` |
-| `SUITE_REGISTRATION_KEY` | 5단계에서 Netlify에 넣은 그룹 등록 키와 같은 값 |
-
-3. 새로 설치하는 PC는 이 상태에서 `CouncilMeetingSuite.exe`를 실행합니다. 기존 수동 터널 주소를 사용하던 PC를 자동 발급으로 전환하는 경우, 설정에서 **외부 대시보드 주소**를 비워 저장한 뒤 트레이에서 프로그램을 완전히 종료하고 다시 시작합니다.
+2. `CouncilMeetingSuite.exe`를 실행하고 모니터링의 **설정**을 엽니다. **공통 회의 주소**에 `https://meet.enylyn.stream`이 기본으로 들어 있습니다.
+3. **운영자 그룹 등록 키**에 5단계의 Netlify 등록 키를 붙여넣고 **저장**합니다. 새 PC는 **외부 대시보드 주소**를 비워 둡니다. 기존 수동 터널을 자동 발급으로 바꿀 때는 이 주소를 지우고 저장합니다. 트레이에서 프로그램을 완전히 종료한 뒤 다시 실행합니다.
 4. 설정 화면에서 PC용 공개 주소가 등록됐는지 확인합니다. 예를 들어 `https://k7m4x.enylyn.stream`과 같이 표시됩니다. 저장된 터널 토큰은 별표로 표시됩니다.
 5. Cloudflare의 **Networking → Tunnels**에서 새로 생긴 `suite-`로 시작하는 터널을 찾고 연결 상태를 확인합니다.
 
@@ -113,6 +109,6 @@ Netlify 프로젝트에서 **Project configuration → Environment variables →
 |---|---|
 | 공통 주소나 HTTPS가 열리지 않음 | Netlify에 `meet.enylyn.stream`을 추가했는지, Cloudflare의 `meet` CNAME이 올바른 Netlify 주소를 가리키고 **DNS only**인지 확인 |
 | 회의 목록을 불러오지 못함 | Netlify Functions가 배포됐는지, 환경 변수를 저장한 뒤 재배포했는지 확인 |
-| PC용 주소가 자동 등록되지 않음 | `cloudflared` 설치 감지, Windows 사용자 변수, 기존 수동 주소 유무, Netlify 등록 키와 Cloudflare 토큰 권한 확인 |
+| PC용 주소가 자동 등록되지 않음 | `cloudflared` 설치 감지, 프로그램 설정의 공통 주소와 등록 키, 기존 수동 주소 유무, Netlify 등록 키와 Cloudflare 토큰 권한 확인 |
 | 방이 목록에 안 나옴 | 개설 시 PDF가 등록됐는지, Cloudflare 터널이 연결됐는지, `%LOCALAPPDATA%\CouncilMeetingSuite\tunnel.log` 확인 |
 | 목록에 **자료 연결 끊김** 표시 | 운영자 PC와 인터넷 연결 상태 확인. 회의 및 참여 링크는 유지되며, 터널이 복구되면 같은 회의에서 PDF 열람을 재개합니다. |

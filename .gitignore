@@ -2,6 +2,8 @@
 node_modules/
 /dist/*
 !/dist/CouncilMeetingSuite.exe
+!/dist/CouncilMeetingSuite-*.exe
+!/dist/CouncilMeetingSuite-NodeRuntime-*-win-x64.zip
 dashboard/runtime/
 dashboard-data/
 dashboard-admin-key.txt
@@ -17,3 +19,6 @@ managed-tunnel.txt
 managed-tunnel-registration.json
 suite-room-owners.json
 suite-room-owners.tmp
+
+suite-directory.json
+suite-directory.tmp

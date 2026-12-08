@@ -6,7 +6,7 @@ import subprocess
 import threading
 import time
 from contextlib import contextmanager
-from suite_settings import find_cloudflared, provision_tunnel, public_origin, saved_url
+from suite_settings import directory_settings, find_cloudflared, provision_tunnel, public_origin, saved_url
 
 
 def supervise_tunnel(command, storage, output, stopped, idle_seconds=1800):
@@ -47,13 +47,14 @@ def stop_tunnel(child):
         child.wait()
 
 @contextmanager
-def dashboard_server(bundle, storage, port, relay_port=8889):
+def dashboard_server(bundle, storage, port, relay_port=8889, *, node):
     public_url = ""
     tunnel_command = None
     managed = (storage / "managed-tunnel.txt").is_file()
+    directory_url, registration_key = directory_settings(storage)
     if not saved_url(storage) and find_cloudflared(storage):
         try:
-            if os.environ.get("SUITE_DIRECTORY_URL") and os.environ.get("SUITE_REGISTRATION_KEY"):
+            if registration_key:
                 storage.mkdir(parents=True, exist_ok=True)
                 (storage / "managed-tunnel.txt").touch()
                 managed = True
@@ -81,10 +82,10 @@ def dashboard_server(bundle, storage, port, relay_port=8889):
     log = storage / "dashboard.log"
     with log.open("a", encoding="utf-8") as errors:
         child = subprocess.Popen(
-            [str(bundle / "dashboard/runtime/node.exe"), str(bundle / "dashboard-entry.mjs"),
+            [node, str(bundle / "dashboard-entry.mjs"),
              str(port), str(storage / "dashboard-data"), str(key_file), public_url, str(relay_port)],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors,
-            env={**os.environ, "SUITE_MANAGED_RELAY": "1" if managed else "", "MEETING_ADMIN_KEY": key_file.read_text(encoding="utf-8").strip()},
+            env={**os.environ, "SUITE_DIRECTORY_URL": directory_url, "SUITE_MANAGED_RELAY": "1" if managed else "", "MEETING_ADMIN_KEY": key_file.read_text(encoding="utf-8").strip()},
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         ready = queue.Queue()

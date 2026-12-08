@@ -17,7 +17,10 @@ function joinForm(room) {
   const submit = document.createElement('button');
   submit.textContent = '참여';
   const feedback = document.createElement('output');
-  form.append(code, submit, feedback);
+  const controls = document.createElement('div');
+  controls.className = 'join-controls';
+  controls.append(code, submit);
+  form.append(controls, feedback);
   form.addEventListener('submit', async event => {
     event.preventDefault();
     submit.disabled = true;
@@ -64,10 +67,10 @@ function render() {
     heading.textContent = room.name;
     const id = document.createElement('small');
     id.textContent = '회의 ID ' + room.id.toUpperCase();
-    heading.append(id);
+    heading.title = room.name;
     const connection = document.createElement('span');
     connection.textContent = room.online ? '자료 연결됨' : '자료 연결 끊김';
-    row.append(heading, connection, joinForm(room));
+    row.append(heading, id, connection, joinForm(room));
     return row;
   }));
   status.textContent = matches.length ? '' : query ? '검색 조건과 일치하는 회의가 없습니다.' : '열린 회의가 없습니다.';

@@ -15,15 +15,22 @@ button { margin-top: 1.2rem; padding: .6rem 1rem; font: inherit; color: white; b
 <p>저장 후 통합 EXE를 종료하고 다시 실행하면 적용됩니다.</p>
 <p role="status">__MESSAGE__</p>
 <form action="/settings" method="post">
+<label for="directory">공통 회의 주소</label>
+<input id="directory" name="directory" type="url" maxlength="255" value="__DIRECTORY_URL__" required>
+<label for="registration-key">운영자 그룹 등록 키 · __REGISTRATION_STATUS__</label>
+<input id="registration-key" name="registration_key" type="password" placeholder="__REGISTRATION_MASK__" maxlength="512" autocomplete="new-password">
+<small>Netlify에 등록한 그룹 키를 처음 한 번 입력합니다. 별표는 저장된 키가 있다는 뜻입니다.</small>
 <label for="key">대시보드 관리자 키</label>
 <input id="key" name="key" type="password" maxlength="128" autocomplete="new-password">
 <small>비워 두면 기존 키를 사용합니다. 현재 키는 트레이에서 확인할 수 있습니다.</small>
 <label for="url">외부 대시보드 주소 · Cloudflare 공개 HTTPS 주소</label>
 <input id="url" name="url" type="url" maxlength="255" value="__URL__" placeholder="https://meeting.example.com">
-<small>Cloudflare의 Published application에서 만든 공개 주소를 입력하세요. 예시 주소는 https://meeting.example.com입니다. 참석자는 이 HTTPS 주소로 접속합니다. 주소가 비어 있으면 서버 PC에서 운영 화면만 사용할 수 있습니다. Cloudflare 서비스 주소는 기본 http://127.0.0.1:8889입니다.</small>
+<small>자동 발급을 시작할 때는 비워 두세요. 발급 후 이 PC의 전용 주소가 표시됩니다. 참가자에게는 위 공통 회의 주소를 안내합니다.</small>
 <label for="token">Cloudflare Tunnel 토큰 · __TOKEN_STATUS__</label>
 <input id="token" name="token" type="password" placeholder="__TOKEN_MASK__" maxlength="8192" autocomplete="new-password">
 <small>별표는 저장된 토큰이 있다는 뜻입니다. 바꿀 때만 새 토큰을 입력하세요.</small>
+<p><strong>Node.js 런타임 · __NODE_STATUS__</strong></p>
+<small>통합 실행파일에는 대시보드용 Node.js가 포함됩니다.</small>
 <p><strong>cloudflared · __CLOUDFLARED_STATUS__</strong><br>
 <a href="__CLOUDFLARED_URL__" target="_blank" rel="noopener noreferrer">Cloudflare 공식 Windows 다운로드</a></p>
 <small>Windows용 2025.4.0 이상을 설치하거나 실행 파일을 cloudflared.exe라는 이름으로 통합본 AppData 폴더에 넣으세요. 외부 주소가 설정된 상태에서 설치를 감지하지 못하면 앱 시작 시 공식 다운로드 페이지를 엽니다.</small>
