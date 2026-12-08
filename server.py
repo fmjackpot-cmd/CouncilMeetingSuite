@@ -393,7 +393,7 @@ class Handler(BaseHTTPRequestHandler):
         if filename == "index.html":
             body = body.replace(b"__DASHBOARD_LOCAL_URL__", self.server.dashboard_url.encode("ascii"))
             body = body.replace(b"__NODE_STATUS__", ("사용 가능" if find_node(STORAGE_HOME, APP_HOME, WEB.parent) else "설치 필요").encode())
-            body = body.replace(b"__CLOUDFLARED_STATUS__", ("설치 감지됨" if find_cloudflared(STORAGE_HOME) else "설치 필요").encode())
+            body = body.replace(b"__CLOUDFLARED_STATUS__", ("사용 가능" if find_cloudflared(STORAGE_HOME) else "설치 필요").encode())
             body = body.replace(b"__CLOUDFLARED_URL__", CLOUDFLARED_DOWNLOAD_URL.encode("ascii"))
         self.send_body(body, mime)
 

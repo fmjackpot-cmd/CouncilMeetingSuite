@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
-SUITE_USER_AGENT = "CouncilMeetingSuite/1.5.13"
+SUITE_USER_AGENT = "CouncilMeetingSuite/1.5.14"
 CLOUDFLARED_DOWNLOAD_URL = "https://developers.cloudflare.com/tunnel/downloads/#windows"
 
 
@@ -26,6 +26,10 @@ def find_node(storage, app_home, bundle=None):
 
 
 def find_cloudflared(storage):
+    if getattr(sys, "frozen", False):
+        bundled = Path(sys._MEIPASS) / "cloudflared" / "cloudflared.exe"
+        if bundled.is_file():
+            return str(bundled)
     local = storage / "cloudflared.exe"
     if local.is_file():
         return str(local)

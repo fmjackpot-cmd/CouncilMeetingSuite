@@ -4,13 +4,14 @@ import json
 import os
 import subprocess
 import sys
+from urllib.request import urlretrieve
 from importlib.util import find_spec
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parent
 PDFJS = Path("node_modules/pdfjs-dist")
-EXE_VERSION = (1, 5, 13)
+EXE_VERSION = (1, 5, 14)
 
 
 def main():
@@ -47,8 +48,19 @@ def main():
         "--hidden-import", "pystray._win32",
         "--version-file", str(version_file),
     ]
-    from suite_settings import directory_settings, public_origin
-    directory, key = directory_settings(Path(os.environ["LOCALAPPDATA"]) / "CouncilMeetingSuite")
+    from suite_settings import directory_settings, find_cloudflared, public_origin
+    storage = Path(os.environ["LOCALAPPDATA"]) / "CouncilMeetingSuite"
+    directory, key = directory_settings(storage)
+    connector = find_cloudflared(storage)
+    if not connector:
+        raise SystemExit("Install cloudflared on the build PC before building.")
+    version_output = subprocess.check_output([connector, "--version"], text=True).split()
+    connector_version = version_output[2]
+    license_file = build / f"cloudflared-{connector_version}-LICENSE"
+    if not license_file.is_file():
+        urlretrieve(f"https://raw.githubusercontent.com/cloudflare/cloudflared/{connector_version}/LICENSE", license_file)
+    flags.extend(["--add-data", f"{Path(connector).as_posix()}:cloudflared",
+                  "--add-data", f"{license_file.as_posix()}:cloudflared"])
     directory = os.environ.get("SUITE_BUILD_DIRECTORY_URL", "").strip() or directory
     if not key:
         raise SystemExit("Set the operator registration key before building the operator executable.")
