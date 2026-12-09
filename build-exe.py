@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 PDFJS = Path("node_modules/pdfjs-dist")
-EXE_VERSION = (1, 5, 19)
+EXE_VERSION = (1, 5, 20)
 
 
 def main():

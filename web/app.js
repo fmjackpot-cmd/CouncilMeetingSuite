@@ -321,10 +321,9 @@ async function refreshSuiteRooms(resume = false) {
   suiteEnabled = result.enabled;
   suiteDirectory = result.directory || "";
   for (const button of meetingButtons) button.disabled = !suiteEnabled;
-  suiteListStatus.textContent = "";
   if (!suiteEnabled) {
     suiteList.replaceChildren();
-    meetingStatus.textContent = result.reason || "터널 연결을 확인할 수 없습니다. cloudflared 설치 상태를 확인하세요.";
+    suiteListStatus.textContent = result.reason || "터널 연결을 확인할 수 없습니다. cloudflared 설치 상태를 확인하세요.";
     return;
   }
   const owned = new Set(result.ownedRoomIds);
@@ -396,16 +395,27 @@ async function refreshSuiteRooms(resume = false) {
 
 const refreshSuiteButton = document.querySelector("#refresh-suite-rooms");
 const suiteListStatus = document.querySelector("#suite-room-list-status");
-refreshSuiteButton.addEventListener("click", async () => {
+async function loadSuiteRooms(resume = false) {
+  if (refreshSuiteButton.disabled) return;
   refreshSuiteButton.disabled = true;
   try {
-    await refreshSuiteRooms();
-  } catch (error) {
-    suiteListStatus.textContent = error.message;
+    for (const delay of resume ? [0, 1500, 3000, 6000] : [0]) {
+      if (delay) {
+        suiteListStatus.textContent = "회의 서버에 다시 연결하는 중입니다.";
+        await new Promise(resolve => setTimeout(resolve, delay));
+      }
+      try {
+        await refreshSuiteRooms(resume);
+        if (suiteEnabled) return;
+      } catch (error) {
+        suiteListStatus.textContent = error.message;
+      }
+    }
   } finally {
     refreshSuiteButton.disabled = false;
   }
-});
+}
+refreshSuiteButton.addEventListener("click", () => loadSuiteRooms());
 
 suiteClose.addEventListener("click", async () => {
   if (!connectedMeeting?.managed || !confirm("회의를 종료할까요?")) return;
@@ -423,7 +433,7 @@ suiteClose.addEventListener("click", async () => {
 setInterval(() => {
   if (connectedMeeting?.managed) suiteRoomRequest({action: "heartbeat", id: connectedMeeting.room}).catch(() => {});
 }, 60000);
-refreshSuiteRooms(true).catch(error => { meetingStatus.textContent = error.message; });
+loadSuiteRooms(true);
 
 async function meetingRequest(connection, endpoint, {body, headers, params, read, binary} = {}) {
   const url = new URL("/.netlify/functions/" + endpoint, connection.site);
