@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 PDFJS = Path("node_modules/pdfjs-dist")
-EXE_VERSION = (1, 5, 17)
+EXE_VERSION = (1, 5, 18)
 
 
 def main():
@@ -85,10 +85,13 @@ def main():
             raise SystemExit(f"Missing build input: {asset}. Run npm ci first.")
         destination = asset if (ROOT / asset).is_dir() else asset.parent
         flags.extend(["--add-data", f"{(ROOT / asset).as_posix()}:{destination.as_posix()}"])
-    subprocess.run(
-        [*flags, "server.py"], cwd=ROOT, check=True,
-        env={**os.environ, "PYINSTALLER_CONFIG_DIR": str(build / "cache")},
-    )
+    build_env = {**os.environ, "PYINSTALLER_CONFIG_DIR": str(build / "cache")}
+    conda_prefix = Path(sys.base_prefix)
+    if (conda_prefix / "conda-meta").is_dir():
+        # A venv created from Conda still needs Conda's native DLL directory.
+        dll_directory = conda_prefix / "Library" / "bin"
+        build_env["PATH"] = os.pathsep.join((str(dll_directory), build_env["PATH"]))
+    subprocess.run([*flags, "server.py"], cwd=ROOT, check=True, env=build_env)
 
 
 if __name__ == "__main__":
