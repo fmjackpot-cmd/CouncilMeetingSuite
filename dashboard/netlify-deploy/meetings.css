@@ -2,6 +2,9 @@ body { margin: 0; background: #f2f5f4; color: #172827; font: 1rem system-ui, san
 main { box-sizing: border-box; width: min(100% - 2rem, 58rem); margin: 2rem auto; }
 header, .join-controls { display: flex; align-items: center; gap: .75rem; white-space: nowrap; }
 header { justify-content: space-between; }
+.directory-actions { display: flex; align-items: center; gap: .75rem; }
+.directory-actions a { color: inherit; }
+.admin-controls input { width: 11rem; }
 input, button { box-sizing: border-box; font: inherit; padding: .55rem .65rem; border: 1px solid #667b76; border-radius: .4rem; background: white; color: inherit; }
 ul { list-style: none; padding: 0; margin: 0; overflow-x: auto; }
 li {

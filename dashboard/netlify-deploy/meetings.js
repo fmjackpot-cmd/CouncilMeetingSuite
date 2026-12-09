@@ -5,7 +5,43 @@ const list = document.querySelector('#rooms');
 let rooms = [];
 const params = new URL(location.href).searchParams;
 const linkedRoom = params.get('room')?.toLowerCase();
-const adminLink = params.get('mode') === 'admin';
+const adminMode = params.get('mode') === 'admin';
+document.querySelector('#admin-instruction').hidden = !adminMode;
+
+function adminForm(room) {
+  const form = document.createElement('form');
+  const link = document.createElement('input');
+  link.type = 'password';
+  link.required = true;
+  link.autocomplete = 'off';
+  link.placeholder = '관리자 링크';
+  link.setAttribute('aria-label', room.name + ' 관리자 링크');
+  const submit = document.createElement('button');
+  submit.textContent = '접속';
+  const feedback = document.createElement('output');
+  const controls = document.createElement('div');
+  controls.className = 'join-controls admin-controls';
+  controls.append(link, submit);
+  form.append(feedback, controls);
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    let target;
+    try {
+      target = new URL(link.value.trim());
+    } catch {
+      feedback.textContent = '관리자 링크를 확인해주세요.';
+      return;
+    }
+    const ticket = target.searchParams.get('ticket') || '';
+    if (target.protocol !== 'https:' || target.username || target.password || target.pathname !== '/__suite/invite' ||
+        !/^([a-z2-9]{5})\.admin\.\d{10}\.[a-f0-9]{64}$/.test(ticket) || !ticket.startsWith(room.id + '.')) {
+      feedback.textContent = '선택한 회의의 관리자 링크를 입력해주세요.';
+      return;
+    }
+    location.assign(target.href);
+  });
+  return form;
+}
 
 function joinForm(room) {
   const form = document.createElement('form');
@@ -45,7 +81,6 @@ function joinForm(room) {
       handoff.method = 'POST';
       handoff.action = target.href;
       const fields = { id: room.id, code: code.value };
-      if (adminLink && room.id === linkedRoom) fields.mode = 'admin';
       for (const [name, value] of Object.entries(fields)) {
         const input = document.createElement('input');
         Object.assign(input, { type: 'hidden', name, value });
@@ -75,7 +110,7 @@ function render() {
     heading.title = room.name;
     const connection = document.createElement('span');
     connection.textContent = room.online ? '자료 연결됨' : '자료 연결 끊김';
-    row.append(heading, id, connection, joinForm(room));
+    row.append(heading, id, connection, adminMode ? adminForm(room) : joinForm(room));
     return row;
   }));
   status.textContent = rooms.length ? '' : '열린 회의가 없습니다.';
