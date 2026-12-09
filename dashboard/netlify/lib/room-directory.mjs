@@ -58,18 +58,20 @@ export function createDirectory({ store, registrationKey, adminKey, domain, hash
     const entry = await read(key);
     const room = entry?.data;
     const forceClose = body.action === 'force-close';
-    if (forceClose) {
+    const adminJoin = body.action === 'join-admin';
+    if (forceClose || adminJoin) {
       if (!adminKey) return json({ error: 'Cloudflare Pages에 회의 관리 코드를 설정해주세요.' }, 503);
       if (!same(bearer, Buffer.from('Bearer ' + adminKey).toString('hex'))) {
         return json({ error: '회의 관리 코드를 확인해주세요.' }, 401);
       }
     }
     if (!room?.open) return json({ error: '열린 회의를 찾을 수 없습니다.' }, 404);
-    if (body.action === 'join') {
+    if (body.action === 'join' || adminJoin) {
       if (!room.lastSeen) return json({ error: '회의 자료를 준비 중입니다.' }, 409);
       if (typeof body.code !== 'string' || !body.code.length || body.code.length > 128 ||
           !same(await hashCode(body.code, room.salt), room.codeHash)) return json({ error: '접속코드를 확인해주세요.' }, 401);
-      return json({ ...summary(room), origin: 'https://' + room.host + '.' + domain, lastPage: room.lastPage ?? null });
+      return json({ ...summary(room), origin: 'https://' + room.host + '.' + domain, lastPage: room.lastPage ?? null,
+        ...(adminJoin ? { admin: true } : {}) });
     }
     if (!['heartbeat', 'close', 'force-close'].includes(body.action)) return json({ error: '잘못된 요청입니다.' }, 400);
     const authorization = request.headers.get('authorization') || '';

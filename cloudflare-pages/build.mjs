@@ -10,7 +10,7 @@ if (!startScreen || !startScreen.includes('id="start-admin"') || !startScreen.in
 
 const publicStartScreen = startScreen
   .replace('<strong>회의 개설하기</strong>', '<strong>관리자 접속</strong>')
-  .replace('회의 이름과 PDF로<br>새 회의를 개설합니다.', '열려 있는 회의를 선택하고<br>관리자 링크로 접속합니다.')
+  .replace('회의 이름과 PDF로<br>새 회의를 개설합니다.', '열려 있는 회의를 선택하고<br>접속코드와 관리코드를 입력합니다.')
   .replace('회의 개설 <i', '관리자 접속 <i')
   .replace('<strong>회의 참여하기</strong>', '<strong>참여자 접속</strong>')
   .replace('열려 있는 회의를 선택하면<br>자료가 자동으로 열립니다.', '열려 있는 회의를 선택하고<br>접속코드를 입력합니다.');
@@ -39,7 +39,7 @@ const landing = `<!doctype html>
       <form method="dialog"><button type="submit">닫기</button></form>
     </div>
     <section id="meeting-directory" aria-label="회의 목록">
-      <p id="admin-instruction" hidden>모니터링 화면에서 복사한 관리자 링크를 해당 회의에 입력하세요.</p>
+      <p id="admin-instruction" hidden>회의 접속코드와 관리코드를 입력하세요.</p>
       <div class="meeting-directory-tools">
         <button id="refresh" type="button">목록 새로고침</button>
       </div>
@@ -47,7 +47,7 @@ const landing = `<!doctype html>
       <div id="meeting-list" role="list"></div>
     </section>
   </dialog>
-  <script type="module" src="meetings.js?v=7"></script>
+  <script type="module" src="meetings.js?v=8"></script>
 </body>
 </html>
 `;

@@ -48,7 +48,8 @@ export function createRelayGate({ directoryOrigin, publicOrigin, linkSecret, fet
       response.end('유효하지 않거나 만료된 링크입니다. 운영자에게 새 링크를 요청해주세요.');
       return false;
     }
-    if (request.method === 'POST' && url.pathname === '/__suite/join') {
+    const adminJoin = url.pathname === '/__suite/join-admin';
+    if (request.method === 'POST' && (adminJoin || url.pathname === '/__suite/join')) {
       const fromDirectory = request.headers.origin === directoryOrigin ||
         (directoryOrigin === 'https://meet.enylyn.stream' && request.headers.origin === 'https://ccmsuite.pages.dev');
       if (!directoryOrigin || !fromDirectory) {
@@ -68,17 +69,22 @@ export function createRelayGate({ directoryOrigin, publicOrigin, linkSecret, fet
       const form = new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
       const id = form.get('id') || '';
       const code = form.get('code') || '';
-      if (!roomPattern.test(id) || !code || code.length > 128) {
+      const adminCode = form.get('adminCode') || '';
+      if (!roomPattern.test(id) || !code || code.length > 128 ||
+          (adminJoin && !/^[!-~]{1,128}$/.test(adminCode))) {
         response.writeHead(400).end();
         return false;
       }
       try {
+        const headers = { 'Content-Type': 'application/json', 'User-Agent': 'CouncilMeetingSuite/1.5.15' };
+        if (adminJoin) headers.Authorization = 'Bearer ' + adminCode;
         const verified = await fetchDirectory(directoryOrigin + '/.netlify/functions/room-directory', {
-          method: 'POST', redirect: 'error', signal: AbortSignal.timeout(5000),
-          headers: { 'Content-Type': 'application/json', 'User-Agent': 'CouncilMeetingSuite/1.5.15' }, body: JSON.stringify({ action: 'join', id, code }),
+          method: 'POST', redirect: 'error', signal: AbortSignal.timeout(5000), headers,
+          body: JSON.stringify({ action: adminJoin ? 'join-admin' : 'join', id, code }),
         });
         if (verified.status >= 500) throw new Error('Directory unavailable');
-        if (!verified.ok || (await verified.json()).origin !== publicOrigin) {
+        const authorization = verified.ok ? await verified.json() : null;
+        if (authorization?.origin !== publicOrigin || (adminJoin && authorization.admin !== true)) {
           response.writeHead(403).end();
           return false;
         }
@@ -86,7 +92,7 @@ export function createRelayGate({ directoryOrigin, publicOrigin, linkSecret, fet
         response.writeHead(503).end();
         return false;
       }
-      startSession(response, id);
+      startSession(response, id, adminJoin);
       return false;
     }
     const cookie = request.headers.cookie?.match(/(?:^|; )suite_session=([a-f0-9]{64})(?:;|$)/);

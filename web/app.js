@@ -296,11 +296,13 @@ document.querySelector("#return-to-meetings").addEventListener("click", () => {
   meetingStatus.textContent = "";
   meetingSendStatus.textContent = "";
   showMonitor(false);
+  refreshSuiteRooms().catch(error => { suiteListStatus.textContent = error.message; });
 });
 const pdfIds = new WeakMap();
 let pendingMeetingUploads;
 let suiteEnabled = false;
 let suiteDirectory = "";
+let suiteListRevision = 0;
 const rememberedRoomKey = "council-suite.last-meeting";
 const meetingButtons = meetingForm.querySelectorAll("button[type=submit]");
 const suiteList = document.querySelector("#suite-open-rooms");
@@ -310,14 +312,16 @@ const suiteLink = document.querySelector("#suite-share-link");
 async function suiteRoomRequest(payload) {
   const response = await fetch("/api/suite-rooms", payload ? {
     method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload),
-  } : undefined);
+  } : {cache: "no-store"});
   const result = await response.json();
   if (!response.ok || result.error) throw new Error(result.error || "회의 목록 요청 실패");
   return result;
 }
 
 async function refreshSuiteRooms(resume = false) {
+  const revision = ++suiteListRevision;
   const result = await suiteRoomRequest();
+  if (revision !== suiteListRevision) return;
   suiteEnabled = result.enabled;
   suiteDirectory = result.directory || "";
   for (const button of meetingButtons) button.disabled = !suiteEnabled;
@@ -434,6 +438,12 @@ setInterval(() => {
   if (connectedMeeting?.managed) suiteRoomRequest({action: "heartbeat", id: connectedMeeting.room}).catch(() => {});
 }, 60000);
 loadSuiteRooms(true);
+function refreshVisibleSuiteRooms() {
+  if (!meetingLobby.hidden && !document.hidden && !meetingForm.dataset.busy) loadSuiteRooms();
+}
+document.addEventListener("visibilitychange", refreshVisibleSuiteRooms);
+window.addEventListener("focus", refreshVisibleSuiteRooms);
+setInterval(refreshVisibleSuiteRooms, 10000);
 
 async function meetingRequest(connection, endpoint, {body, headers, params, read, binary} = {}) {
   const url = new URL("/.netlify/functions/" + endpoint, connection.site);
@@ -733,8 +743,11 @@ meetingForm.addEventListener("submit", async event => {
     try {
       await suiteRoomRequest({action: "heartbeat", id: connection.room});
     } catch (error) {
-      meetingStatus.textContent = "자료 연결 완료 · 웹 회의 목록 공개 대기: " + error.message;
+      if (connectedMeeting?.room === connection.room) {
+        meetingStatus.textContent = "자료 연결 완료 · 웹 회의 목록 공개 대기: " + error.message;
+      }
     }
+    await refreshSuiteRooms().catch(error => { suiteListStatus.textContent = error.message; });
   } catch (error) {
     if (reservedRoom) await suiteRoomRequest({action: "close", id: reservedRoom.id}).catch(() => {});
     status.textContent = error.message;
