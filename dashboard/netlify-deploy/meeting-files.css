@@ -1,0 +1,13 @@
+.room-materials { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.room-materials > span { flex: none; }
+.room-materials .room-file-button { font-size: 12px; line-height: 1; padding: 4px 6px; }
+#room-file-popup {
+  position: fixed; inset: auto; margin: 0; padding: 10px 12px;
+  width: max-content; max-width: min(25rem, calc(100vw - 16px));
+  box-sizing: border-box; border: 1px solid #475569; border-radius: 8px;
+  background: #1e293b; color: #f8fafc; box-shadow: 0 6px 18px #0f172a40;
+  font: 13px/1.5 system-ui, sans-serif; overflow-wrap: anywhere;
+  pointer-events: none;
+}
+#room-file-popup strong { display: block; margin-bottom: 4px; }
+#room-file-popup div + div { margin-top: 4px; }

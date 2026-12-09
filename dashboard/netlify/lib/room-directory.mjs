@@ -5,7 +5,8 @@ const pattern = /^[abcdefghjkmnpqrstuvwxyz23456789]{5}$/;
 export const json = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 const hash = (value, salt) => scryptSync(value, salt, 32).toString('hex');
 const same = (a, b) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
-const summary = room => ({ id: room.id, name: room.name, online: Date.now() - room.lastSeen < 120000 });
+const summary = room => ({ id: room.id, name: room.name, online: Date.now() - room.lastSeen < 120000,
+  ...(Array.isArray(room.files) ? { files: room.files } : {}) });
 
 export function createDirectory({ store, registrationKey, adminKey, domain, hashCode = hash, hashOwner = hash, allowAction = () => true }) {
   const read = id => store.getWithMetadata(id, { type: 'json', consistency: 'strong' });
@@ -79,8 +80,14 @@ export function createDirectory({ store, registrationKey, adminKey, domain, hash
       return json({ error: '회의 운영 권한을 확인해주세요.' }, 401);
     }
     const updated = { ...room, open: body.action === 'heartbeat', lastSeen: Date.now() };
-    if (body.action === 'heartbeat' && Number.isSafeInteger(body.lastPage) && body.lastPage > 0) {
-      updated.lastPage = body.lastPage;
+    if (body.action === 'heartbeat') {
+      if (Number.isSafeInteger(body.lastPage) && body.lastPage > 0) updated.lastPage = body.lastPage;
+      if (Array.isArray(body.files)) {
+        const names = body.files.slice(0, 9).filter(name => typeof name === 'string')
+          .map(name => name.split(/[/\\]/).pop().replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g, '').trim())
+          .map(name => Array.from(name).slice(0, 180).join(''));
+        updated.files = [...new Set(names.filter(Boolean))];
+      }
     }
     const result = await store.setJSON(key, updated, { onlyIfMatch: entry.etag });
     return result.modified ? json(summary(updated)) : json({ error: '회의 상태가 변경됐습니다. 다시 시도해주세요.' }, 409);

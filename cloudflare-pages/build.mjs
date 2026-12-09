@@ -24,6 +24,7 @@ const landing = `<!doctype html>
   <title>예상질의 대시보드</title>
   <link rel="stylesheet" href="vendor/all.min.css">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="meeting-files.css?v=1">
   <style>
     #meeting-list form { flex: 1 1 100%; }
     #meeting-list .join-controls { display: flex; align-items: center; gap: 8px; }
@@ -47,7 +48,7 @@ const landing = `<!doctype html>
       <div id="meeting-list" role="list"></div>
     </section>
   </dialog>
-  <script type="module" src="meetings.js?v=8"></script>
+  <script type="module" src="meetings.js?v=9"></script>
 </body>
 </html>
 `;
@@ -59,7 +60,7 @@ await Promise.all([
   copyFile(new URL('vendor/all.min.css', dashboard), new URL('vendor/all.min.css', output)),
   copyFile(new URL('vendor/FONTAWESOME-LICENSE', dashboard), new URL('vendor/FONTAWESOME-LICENSE', output)),
   cp(new URL('vendor/webfonts/', dashboard), new URL('vendor/webfonts/', output), { recursive: true }),
-  ...['meetings.html', 'meetings.css', 'meetings.js', '_headers'].map(name =>
+  ...['meetings.html', 'meetings.css', 'meetings.js', 'meeting-files.css', '_headers'].map(name =>
     copyFile(new URL(name, dashboard), new URL(name, output))),
   writeFile(new URL('_routes.json', output), JSON.stringify({
     version: 1,
