@@ -7,6 +7,46 @@ const adminInstruction = document.querySelector('#admin-instruction');
 let rooms = [];
 let listRevision = 0;
 const roomRows = new Map();
+const filePopup = document.createElement('div');
+filePopup.id = 'room-file-popup';
+filePopup.setAttribute('popover', 'manual');
+filePopup.setAttribute('role', 'tooltip');
+(roomDialog || document.body).append(filePopup);
+let activeFileButton;
+
+function hideRoomFiles() {
+  if (!activeFileButton) return;
+  filePopup.hidePopover();
+  activeFileButton.removeAttribute('aria-describedby');
+  activeFileButton = undefined;
+}
+
+function showRoomFiles(button, files) {
+  if (activeFileButton !== button) hideRoomFiles();
+  filePopup.replaceChildren();
+  const heading = document.createElement('strong');
+  heading.textContent = '등록된 파일';
+  filePopup.append(heading);
+  if (files?.length) {
+    for (const name of files) {
+      const label = document.createElement('div');
+      label.textContent = name;
+      filePopup.append(label);
+    }
+  } else {
+    const label = document.createElement('div');
+    label.textContent = files ? '등록된 파일이 없습니다.' : '파일 정보가 아직 등록되지 않았습니다.';
+    filePopup.append(label);
+  }
+  button.setAttribute('aria-describedby', filePopup.id);
+  if (!activeFileButton) filePopup.showPopover();
+  activeFileButton = button;
+  const anchor = button.getBoundingClientRect();
+  const bounds = filePopup.getBoundingClientRect();
+  const below = anchor.bottom + bounds.height + 6 <= window.innerHeight - 8;
+  filePopup.style.left = Math.max(8, Math.min(anchor.left, window.innerWidth - bounds.width - 8)) + 'px';
+  filePopup.style.top = Math.max(8, below ? anchor.bottom + 6 : anchor.top - bounds.height - 6) + 'px';
+}
 const params = new URL(location.href).searchParams;
 const linkedRoom = params.get('room')?.toLowerCase();
 let adminMode = params.get('mode') === 'admin';
@@ -92,6 +132,7 @@ function render() {
   const visibleIds = new Set(orderedRooms.map(room => room.id));
   for (const [id, entry] of roomRows) {
     if (!visibleIds.has(id)) {
+      if (activeFileButton === entry.fileButton) hideRoomFiles();
       entry.row.remove();
       roomRows.delete(id);
     }
@@ -109,11 +150,39 @@ function render() {
       const id = document.createElement('small');
       id.textContent = '회의 ID ' + room.id.toUpperCase();
       const connection = document.createElement('span');
-      row.append(heading, id, connection, joinForm(room, adminMode));
-      entry = { row, connection };
+      const materials = document.createElement('div');
+      materials.className = 'room-materials';
+      const fileButton = document.createElement('button');
+      fileButton.type = 'button';
+      fileButton.className = 'room-file-button';
+      fileButton.textContent = '파일';
+      fileButton.setAttribute('aria-label', room.name + ' 파일 목록');
+      materials.append(connection, fileButton);
+      row.append(heading, id, materials, joinForm(room, adminMode));
+      entry = { row, connection, fileButton };
+      for (const event of ['pointerenter', 'focus', 'click']) {
+        fileButton.addEventListener(event, () => showRoomFiles(fileButton, entry.files));
+      }
+      fileButton.addEventListener('pointerleave', () => {
+        if (document.activeElement !== fileButton && activeFileButton === fileButton) hideRoomFiles();
+      });
+      fileButton.addEventListener('blur', () => {
+        if (activeFileButton === fileButton) hideRoomFiles();
+      });
+      fileButton.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && activeFileButton === fileButton) {
+          event.preventDefault();
+          event.stopPropagation();
+          hideRoomFiles();
+        }
+      });
       roomRows.set(room.id, entry);
     }
     entry.connection.textContent = room.online ? '자료 연결됨' : '자료 연결 끊김';
+    if (activeFileButton === entry.fileButton && JSON.stringify(entry.files) !== JSON.stringify(room.files)) {
+      showRoomFiles(entry.fileButton, room.files);
+    }
+    entry.files = room.files;
     const atIndex = list.children[index];
     if (atIndex !== entry.row) list.insertBefore(entry.row, atIndex || null);
   });
@@ -141,6 +210,7 @@ async function loadRooms() {
 
 refresh.addEventListener('click', loadRooms);
 if (roomDialog) {
+  roomDialog.addEventListener('close', hideRoomFiles);
   const heading = document.querySelector('#meeting-heading');
   const openRooms = asAdmin => {
     adminMode = asAdmin;
@@ -163,4 +233,6 @@ function refreshVisibleRooms() {
 }
 document.addEventListener('visibilitychange', refreshVisibleRooms);
 window.addEventListener('focus', refreshVisibleRooms);
+window.addEventListener('resize', hideRoomFiles);
+document.addEventListener('scroll', hideRoomFiles, true);
 setInterval(refreshVisibleRooms, 10000);

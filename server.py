@@ -609,12 +609,17 @@ class Handler(BaseHTTPRequestHandler):
                                     state = json.load(local).get("state") or {}
                                 if type(state.get("pdfPage")) is int and state["pdfPage"] > 0:
                                     payload["lastPage"] = state["pdfPage"]
+                                documents = [state.get("document"), *(state.get("referenceDocuments") or [])[:8]]
+                                payload["files"] = [
+                                    document["name"][:180] for document in documents
+                                    if isinstance(document, dict) and isinstance(document.get("name"), str)
+                                ]
                     else:
                         self.send_error(403)
                         return
                     request = Request(origin + "/.netlify/functions/room-directory", method="POST",
                                       headers={"Content-Type": "application/json", "Authorization": "Bearer " + token, "User-Agent": SUITE_USER_AGENT},
-                                      data=json.dumps(payload).encode("utf-8"))
+                                      data=json.dumps(payload, ensure_ascii=False).encode("utf-8"))
                 with MEETING_OPENER.open(request, timeout=12) as result:
                     response = json.load(result)
                 if write and action in ("close", "force-close") and room in owners:

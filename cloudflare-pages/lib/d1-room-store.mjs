@@ -2,9 +2,9 @@ export function createRoomStore(database) {
   return {
     async listOpenRooms() {
       const { results } = await database.prepare(
-        'SELECT id, name, last_seen AS lastSeen FROM suite_rooms WHERE open = 1 AND last_seen > 0 ORDER BY name, id',
+        "SELECT id, name, last_seen AS lastSeen, json_extract(data, '$.files') AS files FROM suite_rooms WHERE open = 1 AND last_seen > 0 ORDER BY name, id",
       ).all();
-      return results;
+      return results.map(room => ({ ...room, files: room.files ? JSON.parse(room.files) : undefined }));
     },
     async hasOpenName(name) {
       return Boolean(await database.prepare(
