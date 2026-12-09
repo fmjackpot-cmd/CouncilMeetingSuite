@@ -1,12 +1,15 @@
 const endpoint = '/.netlify/functions/room-directory';
 const refresh = document.querySelector('#refresh');
 const status = document.querySelector('#status');
-const list = document.querySelector('#rooms');
+const roomDialog = document.querySelector('#meeting-dialog');
+const list = document.querySelector(roomDialog ? '#meeting-list' : '#rooms');
+const adminInstruction = document.querySelector('#admin-instruction');
 let rooms = [];
+let listRevision = 0;
 const params = new URL(location.href).searchParams;
 const linkedRoom = params.get('room')?.toLowerCase();
-const adminMode = params.get('mode') === 'admin';
-document.querySelector('#admin-instruction').hidden = !adminMode;
+let adminMode = params.get('mode') === 'admin';
+adminInstruction.hidden = !adminMode;
 
 function adminForm(room) {
   const form = document.createElement('form');
@@ -102,7 +105,11 @@ function render() {
     orderedRooms.sort((a, b) => Number(b.id === linkedRoom) - Number(a.id === linkedRoom));
   }
   list.replaceChildren(...orderedRooms.map(room => {
-    const row = document.createElement('li');
+    const row = document.createElement(roomDialog ? 'div' : 'li');
+    if (roomDialog) {
+      row.className = 'meeting-list-row';
+      row.setAttribute('role', 'listitem');
+    }
     const heading = document.createElement('strong');
     heading.textContent = room.name;
     const id = document.createElement('small');
@@ -117,21 +124,40 @@ function render() {
 }
 
 async function loadRooms() {
+  const revision = ++listRevision;
   refresh.disabled = true;
   status.textContent = '회의 목록을 불러오는 중입니다.';
   try {
     const response = await fetch(endpoint, { cache: 'no-store' });
     if (!response.ok) throw new Error('Directory temporarily unavailable');
-    ({ rooms } = await response.json());
+    const result = await response.json();
+    if (revision !== listRevision) return;
+    rooms = result.rooms;
     render();
   } catch {
+    if (revision !== listRevision) return;
     rooms = [];
     list.replaceChildren();
     status.textContent = '회의 목록을 불러오지 못했습니다. 다시 시도해주세요.';
   } finally {
-    refresh.disabled = false;
+    if (revision === listRevision) refresh.disabled = false;
   }
 }
 
 refresh.addEventListener('click', loadRooms);
-loadRooms();
+if (roomDialog) {
+  const heading = document.querySelector('#meeting-heading');
+  const openRooms = asAdmin => {
+    adminMode = asAdmin;
+    heading.textContent = asAdmin ? '관리자 접속 · 열린 회의' : '참여자 접속 · 열린 회의';
+    adminInstruction.hidden = !asAdmin;
+    list.replaceChildren();
+    roomDialog.showModal();
+    loadRooms();
+  };
+  document.querySelector('#start-admin').addEventListener('click', () => openRooms(true));
+  document.querySelector('#start-viewer').addEventListener('click', () => openRooms(false));
+  if (linkedRoom) openRooms(adminMode);
+} else {
+  loadRooms();
+}
