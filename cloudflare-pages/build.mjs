@@ -1,13 +1,61 @@
-import { copyFile, mkdir, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 
 const output = new URL('./public/', import.meta.url);
 const dashboard = new URL('../dashboard/netlify-deploy/', import.meta.url);
-await mkdir(output, { recursive: true });
+const dashboardHtml = await readFile(new URL('index.html', dashboard), 'utf8');
+const startScreen = dashboardHtml.match(/<section\b[^>]*\bid="upload-overlay"[^>]*>[\s\S]*?<\/section>/)?.[0];
+if (!startScreen || !startScreen.includes('id="start-admin"') || !startScreen.includes('id="start-viewer"')) {
+  throw new Error('Dashboard start screen or access buttons are missing');
+}
+
+const publicStartScreen = startScreen
+  .replaceAll(' aria-haspopup="dialog" aria-controls="meeting-dialog"', '')
+  .replace('<strong>회의 개설하기</strong>', '<strong>관리자 접속</strong>')
+  .replace('회의 이름과 PDF로<br>새 회의를 개설합니다.', '열려 있는 회의를 선택하고<br>관리자 링크로 접속합니다.')
+  .replace('회의 개설 <i', '관리자 접속 <i')
+  .replace('<strong>회의 참여하기</strong>', '<strong>참여자 접속</strong>')
+  .replace('열려 있는 회의를 선택하면<br>자료가 자동으로 열립니다.', '열려 있는 회의를 선택하고<br>접속코드를 입력합니다.');
+
+const landing = `<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1e293b">
+  <title>예상질의 대시보드</title>
+  <link rel="stylesheet" href="vendor/all.min.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="lan">
+  ${publicStartScreen}
+  <script>
+    const source = new URL(location.href);
+    const meetingsUrl = (mode, room) => {
+      const destination = new URL('meetings.html', source);
+      destination.searchParams.set('mode', mode);
+      if (room) destination.searchParams.set('room', room);
+      return destination.href;
+    };
+    const room = source.searchParams.get('room');
+    if (room) {
+      location.replace(meetingsUrl(source.searchParams.get('mode') === 'admin' ? 'admin' : 'viewer', room));
+    } else {
+      document.getElementById('start-admin').addEventListener('click', () => location.assign(meetingsUrl('admin')));
+      document.getElementById('start-viewer').addEventListener('click', () => location.assign(meetingsUrl('viewer')));
+    }
+  </script>
+</body>
+</html>
+`;
+
+await mkdir(new URL('vendor/', output), { recursive: true });
 await Promise.all([
-  copyFile(new URL('landing.html', import.meta.url), new URL('index.html', output)),
-  copyFile(new URL('style.css', dashboard), new URL('dashboard-start.css', output)),
-  copyFile(new URL('meetings.html', dashboard), new URL('meetings.html', output)),
-  ...['meetings.css', 'meetings.js', '_headers'].map(name =>
+  writeFile(new URL('index.html', output), landing),
+  copyFile(new URL('style.css', dashboard), new URL('style.css', output)),
+  copyFile(new URL('vendor/all.min.css', dashboard), new URL('vendor/all.min.css', output)),
+  copyFile(new URL('vendor/FONTAWESOME-LICENSE', dashboard), new URL('vendor/FONTAWESOME-LICENSE', output)),
+  cp(new URL('vendor/webfonts/', dashboard), new URL('vendor/webfonts/', output), { recursive: true }),
+  ...['meetings.html', 'meetings.css', 'meetings.js', '_headers'].map(name =>
     copyFile(new URL(name, dashboard), new URL(name, output))),
   writeFile(new URL('_routes.json', output), JSON.stringify({
     version: 1,
