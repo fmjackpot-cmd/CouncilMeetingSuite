@@ -20,24 +20,36 @@
     .csv-actions a, #csv-import { color: #164e43; }
     #csv-import { padding: 0; border: 0; background: none; font: inherit; text-decoration: underline; cursor: pointer; }
     [hidden] { display: none !important; }
-    #dashboard-meeting { display: flex; align-items: center; gap: 6px 8px; margin-top: 8px; overflow-x: auto; }
-    #lobby-materials { display: flex; align-items: center; gap: 16px; margin-top: 12px; overflow-x: auto; }
-    #lobby-materials .source-picker { flex: 1 0 20rem; grid-template-columns: auto minmax(0, 1fr) 5.25rem; }
-    #lobby-materials .source-picker-heading { grid-column: auto; }
-    #lobby-materials .source-status { display: none; }
-    #suite-room-list-heading { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
-    #suite-room-list-heading h2 { font-size: 1rem; margin: 0; }
-    #suite-open-rooms { overflow-x: auto; margin: 4px 0 0; }
-    #suite-open-rooms li { display: flex; align-items: center; gap: 12px; min-width: 26rem; white-space: nowrap; padding: 6px 8px; }
-    #suite-open-rooms strong { flex: 1; overflow: hidden; text-overflow: ellipsis; }
-    #suite-open-rooms li span, #suite-open-rooms li button, #suite-open-rooms li a { flex: none; }
-    #suite-room-fields { display: flex; gap: 8px; align-items: center; }
-    #dashboard-meeting > * { flex: none; white-space: nowrap; }
-    #dashboard-meeting label { display: flex; align-items: center; gap: 4px 6px; }
-    #dashboard-meeting input { box-sizing: border-box; width: 11rem; max-width: 100%; }
-    #dashboard-meeting input[name=site] { width: 14rem; }
-    #dashboard-meeting output:empty, #search-status:empty { display: none; }
+    #meeting-lobby { width: 100%; max-width: 45rem; margin: 0 auto; }
+    .lobby-title { border-bottom: 2px solid #22685b; padding-bottom: 8px; }
+    .lobby-section { margin-top: 16px; padding: 14px; background: white; border: 1px solid #d5e1dd; border-radius: 12px; }
+    .lobby-section h2 { margin: 0; font-size: 1.1rem; }
+    #dashboard-meeting { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; margin-top: 8px; }
+    #suite-room-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    #suite-room-fields input { box-sizing: border-box; width: 100%; min-width: 0; height: 34px; padding: 4px 8px; border: 1px solid #a2b8b1; border-radius: 6px; font: inherit; color: inherit; }
+    #lobby-materials { display: grid; grid-column: 1; gap: 8px; }
+    #lobby-materials .source-picker-heading { display: none; }
+    #dashboard-meeting button[value=create] { grid-column: 2; grid-row: 1 / 3; align-self: stretch; background: #22685b; color: white; }
+    .lobby-section button { border: 1px solid #a2b8b1; border-radius: 6px; background: white; padding: 5px 10px; color: inherit; cursor: pointer; white-space: nowrap; }
+    .lobby-section button:disabled { opacity: .55; cursor: default; }
+    #suite-room-list-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+    .suite-room-table { overflow-x: auto; }
+    .suite-room-table table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+    .suite-room-table th, .suite-room-table td { padding: 6px 8px; text-align: left; border-bottom: 1px solid #e0e8e5; }
+    .suite-room-table thead { background: #e5eeeb; white-space: nowrap; }
+    .suite-room-table th[scope=row] { min-width: 6rem; overflow-wrap: anywhere; }
+    .suite-room-table td { white-space: nowrap; }
+    .suite-room-table a { color: #164e43; }
+    #suite-room-list-status, #lobby-meeting-status { font-size: .88rem; overflow-wrap: anywhere; }
+    #suite-room-list-status:not(:empty), #lobby-meeting-status:has(output:not(:empty)) { margin-top: 8px; }
+    @media (max-width: 420px) {
+      #dashboard-meeting { column-gap: 6px; }
+      #dashboard-meeting button[value=create] { padding-inline: 5px; }
+      #lobby-materials .source-picker { grid-template-columns: minmax(0, 1fr) 4.25rem; font-size: .88rem; }
+    }
+    #meeting-connection-status:empty, #search-status:empty { display: none; }
     #monitor-meeting-bar { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; overflow-x: auto; white-space: nowrap; }
+    #suite-share-link { display: flex; gap: 6px; }
     #monitor-meeting-bar > * { flex: none; }
     .workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .85fr) minmax(0, 1.55fr) minmax(11rem, .65fr); gap: 16px; align-items: start; margin-top: 12px; }
     .workspace .panel { margin-top: 0; }
@@ -92,7 +104,7 @@
     .pdf-sheet { min-height: 100px; margin-bottom: 8px; background: white; }
     .pdf-sheet:not(:has(canvas)) { aspect-ratio: .707; }
     @media (min-width: 1001px) and (min-height: 500px) {
-      body { overflow: hidden; }
+      body:has(#monitor-screen:not([hidden])) { overflow: hidden; }
       main { box-sizing: border-box; height: 100dvh; display: flex; flex-direction: column; }
       #monitor-screen:not([hidden]) { display: flex; flex-direction: column; flex: 1; min-height: 0; }
       #monitor-screen > :not(.workspace) { flex-shrink: 0; }
@@ -135,27 +147,52 @@
 <body>
   <main>
     <section id="meeting-lobby" aria-labelledby="meeting-lobby-title">
-      <h1 id="meeting-lobby-title">회의 개설·참여</h1>
-    <form id="dashboard-meeting" data-local-dashboard="__DASHBOARD_LOCAL_URL__" aria-label="대시보드 회의">
-      <div id="suite-room-fields">
-        <label>회의 이름 <input name="name" maxlength="64"></label>
-        <label>참여 접속코드 <input name="code" type="password" maxlength="128"></label>
-      </div>
-      <a href="/settings">설정</a>
-      <button value="create" type="submit" disabled>회의 개설</button>
-      <button id="open-local-monitor" type="button">자막 모니터링 열기</button>
-    </form>
-    <section aria-labelledby="suite-room-title">
-      <div id="suite-room-list-heading">
-        <h2 id="suite-room-title">열린 회의</h2>
-        <button id="refresh-suite-rooms" type="button">새로고침</button>
-        <span id="suite-room-list-status" role="status"></span>
-      </div>
-      <ul id="suite-open-rooms"></ul>
+      <div class="lobby-title"><h1 id="meeting-lobby-title">회의 개설·참여</h1></div>
+      <section class="lobby-section" aria-labelledby="suite-create-title">
+        <h2 id="suite-create-title">회의 개설</h2>
+        <form id="dashboard-meeting" data-local-dashboard="__DASHBOARD_LOCAL_URL__" aria-labelledby="suite-create-title">
+          <div id="suite-room-fields">
+            <input name="name" maxlength="64" placeholder="회의명" aria-label="회의명">
+            <input name="code" type="password" maxlength="128" placeholder="접속코드" aria-label="참여 접속코드">
+          </div>
+          <div id="lobby-materials">
+            <div class="source-picker">
+              <div class="source-picker-heading"><label for="explanation-source">설명자료</label><span id="explanation-status" class="source-status" role="status">PDF 읽는 중…</span></div>
+              <select id="explanation-source" aria-label="설명자료"><option value="">설명자료</option></select>
+              <input id="explanation-pdf" type="file" accept="application/pdf,.pdf" aria-label="설명자료 파일 선택">
+            </div>
+            <div class="source-picker">
+              <div class="source-picker-heading"><label for="question-source">예상질의</label><span id="question-status" class="source-status" role="status">PDF 읽는 중…</span></div>
+              <select id="question-source" aria-label="예상질의"><option value="">예상질의</option></select>
+              <input id="question-pdf" type="file" accept="application/pdf,.pdf" aria-label="예상질의 파일 선택">
+            </div>
+          </div>
+          <button value="create" type="submit" disabled>회의 개설</button>
+        </form>
+        <div id="lobby-meeting-status"><output id="meeting-connection-status" aria-live="polite"></output></div>
+      </section>
+      <section class="lobby-section" aria-labelledby="suite-room-title">
+        <div id="suite-room-list-heading">
+          <h2 id="suite-room-title">회의 참여</h2>
+          <button id="refresh-suite-rooms" type="button">새로고침</button>
+        </div>
+        <div class="suite-room-table" role="region" aria-label="열린 회의 목록" tabindex="0">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">회의명</th>
+                <th scope="col">회의 ID</th>
+                <th scope="col">자료 상태</th>
+                <th scope="col">참여</th>
+                <th scope="col">관리</th>
+              </tr>
+            </thead>
+            <tbody id="suite-open-rooms"></tbody>
+          </table>
+        </div>
+        <p id="suite-room-list-status" role="status"></p>
+      </section>
     </section>
-      <div id="lobby-materials"></div>
-    </section>
-    <div id="lobby-meeting-status"><output id="meeting-connection-status" aria-live="polite"></output></div>
     <section id="monitor-screen" aria-label="자막 모니터링" hidden>
       <div id="monitor-meeting-bar">
       <button id="suite-close-room" type="button" hidden>회의 종료</button>
@@ -169,16 +206,6 @@
           생방송 회의
           <select id="broadcast"><option value="">자동 선택</option></select>
         </label>
-      </div>
-      <div class="source-picker">
-        <div class="source-picker-heading"><label for="explanation-source">설명자료</label><span id="explanation-status" class="source-status" role="status">PDF 읽는 중…</span></div>
-        <select id="explanation-source"><option value="">파일 선택</option></select>
-        <input id="explanation-pdf" type="file" accept="application/pdf,.pdf" aria-label="설명자료 파일 선택">
-      </div>
-      <div class="source-picker">
-        <div class="source-picker-heading"><label for="question-source">예상질의</label><span id="question-status" class="source-status" role="status">PDF 읽는 중…</span></div>
-        <select id="question-source"><option value="">파일 선택</option></select>
-        <input id="question-pdf" type="file" accept="application/pdf,.pdf" aria-label="예상질의 파일 선택">
       </div>
     </header>
 

@@ -47,7 +47,7 @@ def stop_tunnel(child):
         child.wait()
 
 @contextmanager
-def dashboard_server(bundle, storage, port, relay_port=8889, *, node):
+def dashboard_server(bundle, storage, port, relay_port=8889, *, node, link_secret=""):
     public_url = ""
     tunnel_command = None
     managed = (storage / "managed-tunnel.txt").is_file()
@@ -60,8 +60,9 @@ def dashboard_server(bundle, storage, port, relay_port=8889, *, node):
                 managed = True
             if managed:
                 provision_tunnel(storage, relay_port)
-        except (OSError, ValueError, KeyError, TypeError):
-            print("Automatic tunnel registration failed. Check the directory settings.", flush=True)
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            code = getattr(error, "code", None)
+            print(f"Automatic tunnel registration failed ({code or type(error).__name__}).", flush=True)
     configured_url = saved_url(storage)
     if configured_url:
         public_url = public_origin(configured_url)
@@ -85,7 +86,7 @@ def dashboard_server(bundle, storage, port, relay_port=8889, *, node):
             [node, str(bundle / "dashboard-entry.mjs"),
              str(port), str(storage / "dashboard-data"), str(key_file), public_url, str(relay_port)],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors,
-            env={**os.environ, "SUITE_DIRECTORY_URL": directory_url, "SUITE_MANAGED_RELAY": "1" if managed else "", "MEETING_ADMIN_KEY": key_file.read_text(encoding="utf-8").strip()},
+            env={**os.environ, "SUITE_LINK_SECRET": link_secret, "SUITE_DIRECTORY_URL": directory_url, "SUITE_MANAGED_RELAY": "1" if managed else "", "MEETING_ADMIN_KEY": key_file.read_text(encoding="utf-8").strip()},
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         ready = queue.Queue()

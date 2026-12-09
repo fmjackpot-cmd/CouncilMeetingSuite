@@ -1,6 +1,8 @@
 import argparse
 import csv
 import hashlib
+import hmac
+import secrets
 import io
 import json
 import os
@@ -25,7 +27,7 @@ from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_ope
 
 import caption_nlp
 from dashboard_host import dashboard_server
-from suite_settings import CLOUDFLARED_DOWNLOAD_URL, directory_settings, find_cloudflared, find_node, render_settings, saved_url, save_settings
+from suite_settings import CLOUDFLARED_DOWNLOAD_URL, SUITE_USER_AGENT, directory_settings, find_cloudflared, find_node, render_settings, saved_url, save_settings
 import materials
 
 
@@ -392,6 +394,9 @@ class Handler(BaseHTTPRequestHandler):
         body = (WEB / filename).read_bytes()
         if filename == "index.html":
             body = body.replace(b"__DASHBOARD_LOCAL_URL__", self.server.dashboard_url.encode("ascii"))
+            body = body.replace(b"__NODE_STATUS__", ("사용 가능" if find_node(STORAGE_HOME, APP_HOME, WEB.parent) else "설치 필요").encode())
+            body = body.replace(b"__CLOUDFLARED_STATUS__", ("사용 가능" if find_cloudflared(STORAGE_HOME) else "설치 필요").encode())
+            body = body.replace(b"__CLOUDFLARED_URL__", CLOUDFLARED_DOWNLOAD_URL.encode("ascii"))
         self.send_body(body, mime)
 
     def send_body(self, body, mime, filename=None):
@@ -559,7 +564,7 @@ class Handler(BaseHTTPRequestHandler):
             with SUITE_ROOMS_LOCK:
                 owners = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
                 if not write:
-                    request = Request(origin + "/.netlify/functions/room-directory")
+                    request = Request(origin + "/.netlify/functions/room-directory", headers={"User-Agent": SUITE_USER_AGENT})
                 else:
                     if self.headers.get("Origin") != "http://" + self.headers.get("Host", ""):
                         self.send_error(403)
@@ -570,17 +575,31 @@ class Handler(BaseHTTPRequestHandler):
                     body = json.loads(self.rfile.read(size))
                     action = body.get("action")
                     room = body.get("id")
+                    if action == "share-links" and isinstance(room, str) and room in owners:
+                        expiry = int(time.time()) + 8 * 60 * 60
+                        links = {}
+                        for role in ("viewer", "admin"):
+                            value = f"{room}.{role}.{expiry}"
+                            signature = hmac.new(self.server.suite_link_secret.encode(), value.encode(), hashlib.sha256).hexdigest()
+                            links[role] = f"{public_url}/__suite/invite?ticket={value}.{signature}"
+                        self.send_json(links)
+                        return
                     if action == "create" and registration_key:
                         token = registration_key
                         payload = {"action": action, "name": body["name"], "code": body["code"],
                                    "host": urlsplit(public_url).hostname.split(".")[0]}
+                    elif action == "force-close":
+                        token = body.get("adminCode")
+                        if not isinstance(token, str) or not re.fullmatch(r"[!-~]{1,128}", token):
+                            raise ValueError()
+                        payload = {"action": action, "id": room}
                     elif action in ("heartbeat", "close") and room in owners:
                         owner = owners[room]
                         token = owner["token"] if isinstance(owner, dict) else owner
                         payload = {"action": action, "id": room}
                         if action == "heartbeat":
                             check = Request(public_url + "/__suite/health",
-                                            headers={"User-Agent": "CouncilMeetingSuite/1.5.2", "Accept": "application/json"})
+                                            headers={"User-Agent": SUITE_USER_AGENT, "Accept": "application/json"})
                             with MEETING_OPENER.open(check, timeout=5) as health:
                                 if not json.load(health).get("ok"):
                                     raise ValueError()
@@ -594,11 +613,11 @@ class Handler(BaseHTTPRequestHandler):
                         self.send_error(403)
                         return
                     request = Request(origin + "/.netlify/functions/room-directory", method="POST",
-                                      headers={"Content-Type": "application/json", "Authorization": "Bearer " + token},
+                                      headers={"Content-Type": "application/json", "Authorization": "Bearer " + token, "User-Agent": SUITE_USER_AGENT},
                                       data=json.dumps(payload).encode("utf-8"))
                 with MEETING_OPENER.open(request, timeout=12) as result:
                     response = json.load(result)
-                if write and action == "close":
+                if write and action in ("close", "force-close") and room in owners:
                     local_request = Request(self.server.dashboard_url.rstrip("/") + "/__local/owner/meetings",
                                             method="POST", headers={"Content-Type": "application/json"},
                                             data=json.dumps({"action": "close", "room": room}).encode("utf-8"))
@@ -608,7 +627,7 @@ class Handler(BaseHTTPRequestHandler):
                     except HTTPError as error:
                         if error.code != 404:
                             raise
-                if write and (action in ("create", "close") or (action == "heartbeat" and not (isinstance(owners[room], dict) and owners[room].get("ready")))):
+                if write and (action in ("create", "close", "force-close") or (action == "heartbeat" and not (isinstance(owners[room], dict) and owners[room].get("ready")))):
                     if action == "create":
                         owners[response["id"]] = {"token": response.pop("ownerToken"), "ready": False}
                     elif action == "heartbeat":
@@ -949,9 +968,10 @@ def main():
         server = CaptionServer(("127.0.0.1", args.port), Handler)
     except OSError as error:
         parser.exit(1, f"포트 {args.port}에서 시작하지 못했습니다. 실행 중인 자막 서버를 확인하세요. ({error})\n")
+    server.suite_link_secret = secrets.token_hex(32)
     node = find_node(STORAGE_HOME, APP_HOME, WEB.parent)
     if node:
-        dashboard_context = dashboard_server(WEB.parent, STORAGE_HOME, args.dashboard_port, args.tunnel_relay_port, node=node)
+        dashboard_context = dashboard_server(WEB.parent, STORAGE_HOME, args.dashboard_port, args.tunnel_relay_port, node=node, link_secret=server.suite_link_secret)
     else:
         dashboard_context = nullcontext(("", None, ""))
         print("Node.js runtime is missing. Caption monitoring remains available.", flush=True)

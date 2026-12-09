@@ -3,11 +3,13 @@ import json
 import os
 import re
 import shutil
+import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
+SUITE_USER_AGENT = "CouncilMeetingSuite/1.5.16"
 CLOUDFLARED_DOWNLOAD_URL = "https://developers.cloudflare.com/tunnel/downloads/#windows"
 
 
@@ -24,6 +26,10 @@ def find_node(storage, app_home, bundle=None):
 
 
 def find_cloudflared(storage):
+    if getattr(sys, "frozen", False):
+        bundled = Path(sys._MEIPASS) / "cloudflared" / "cloudflared.exe"
+        if bundled.is_file():
+            return str(bundled)
     local = storage / "cloudflared.exe"
     if local.is_file():
         return str(local)
@@ -56,10 +62,19 @@ def saved_url(storage):
 def directory_settings(storage):
     path = storage / "suite-directory.json"
     saved = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
-    return (
-        saved.get("url") or os.environ.get("SUITE_DIRECTORY_URL", "").strip() or "https://meet.enylyn.stream",
-        saved.get("registrationKey") or os.environ.get("SUITE_REGISTRATION_KEY", "").strip(),
-    )
+    bundled = {}
+    if getattr(sys, "frozen", False):
+        config = Path(sys._MEIPASS) / "operator-defaults.json"
+        if config.is_file():
+            bundled = json.loads(config.read_text(encoding="utf-8"))
+    url = saved.get("url") or os.environ.get("SUITE_DIRECTORY_URL") or bundled.get("url") or "https://meet.enylyn.stream"
+    if url.rstrip("/") == "https://ccmsuite.pages.dev" and bundled.get("url") == "https://meet.enylyn.stream":
+        url = bundled["url"]
+    key = saved.get("registrationKey") or os.environ.get("SUITE_REGISTRATION_KEY", "").strip()
+    if not key and bundled.get("url") == url.rstrip("/"):
+        key = bundled.get("registrationKey", "")
+    return url, key
+
 
 
 def render_settings(template, storage, message="", node_ready=False):
@@ -79,6 +94,8 @@ def render_settings(template, storage, message="", node_ready=False):
 
 def save_settings(storage, fields):
     url = fields.get("url", [""])[0].strip()
+    if not url and not fields.get("token", [""])[0].strip() and (storage / "managed-tunnel.txt").is_file():
+        url = saved_url(storage)
     token = fields.get("token", [""])[0].strip()
     key = fields.get("key", [""])[0].strip()
     directory_config = None
@@ -88,7 +105,7 @@ def save_settings(storage, fields):
         registration_key = fields.get("registration_key", [""])[0].strip()
         if registration_key and not re.fullmatch(r"[!-~]{1,512}", registration_key):
             raise ValueError("그룹 등록 키는 공백 없이 입력하세요.")
-        directory_config = {"url": directory, "registrationKey": registration_key or current_registration_key}
+        directory_config = {"url": directory, "registrationKey": registration_key or (current_registration_key if directory == current_directory.rstrip("/") else "")}
     if url:
         url = public_origin(url)
     if token and not re.fullmatch(r"[A-Za-z0-9_+=/.-]+", token):
@@ -126,7 +143,7 @@ def provision_tunnel(storage, relay_port):
             raise ValueError("자동 발급 터널은 기본 포트 8889를 사용합니다.")
         request = Request(public_origin(endpoint) + "/.netlify/functions/provision-tunnel",
                           method="POST", data=b"",
-                          headers={"Authorization": "Bearer " + registration_key})
+                          headers={"Authorization": "Bearer " + registration_key, "User-Agent": SUITE_USER_AGENT})
 
         class NoRedirect(HTTPRedirectHandler):
             def redirect_request(self, req, fp, code, msg, headers, newurl):

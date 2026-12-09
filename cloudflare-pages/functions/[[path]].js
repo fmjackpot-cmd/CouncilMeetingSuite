@@ -45,9 +45,11 @@ export async function onRequest(context) {
   try {
     if (path === prefix + 'room-directory') {
       return await createDirectory({
-        store: createRoomStore(database), registrationKey, domain, hashCode,
+        store: createRoomStore(database), registrationKey, adminKey: registrationKey, domain, hashCode,
         hashOwner: (owner, salt) => digest(salt + ':' + owner),
-        allowAction: action => action !== 'join' && action !== 'create' || allowRequest(context, 'directory', 60),
+        allowAction: action => action === 'force-close'
+          ? allowRequest(context, 'room-admin', 10)
+          : !['join', 'create'].includes(action) || allowRequest(context, 'directory', 60),
       })(request);
     }
     const { CF_ACCOUNT_ID: account, CF_ZONE_ID: zone, CF_TUNNEL_API_TOKEN: apiToken } = env;

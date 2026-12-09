@@ -147,7 +147,7 @@ function renderSourcePickers() {
   for (const picker of sourcePickers) {
     const available = availableBooks.filter(book => picker.kinds.includes(book.kind));
     const local = [...books.values()].filter(book => picker.kinds.includes(book.kind));
-    picker.select.replaceChildren(new Option("선택 안 함", ""),
+    picker.select.replaceChildren(new Option(picker.select.getAttribute("aria-label"), ""),
       ...available.map(book => new Option(book.filename, book.id)),
       ...local.map(book => new Option(book.file.name, "browser:" + book.kind)));
     picker.select.value = picker.selected;
@@ -278,7 +278,7 @@ const meetingLobby = document.querySelector("#meeting-lobby");
 const monitorScreen = document.querySelector("#monitor-screen");
 const lobbyMaterials = document.querySelector("#lobby-materials");
 const monitorHeader = monitorScreen.querySelector("header");
-const meetingMaterials = [...monitorHeader.querySelectorAll(".source-picker")];
+const meetingMaterials = [...lobbyMaterials.querySelectorAll(".source-picker")];
 
 function showMonitor(show) {
   const materialsTarget = show ? monitorHeader : lobbyMaterials;
@@ -291,13 +291,6 @@ function showMonitor(show) {
   if (show && !csvGroups) feed.scrollTop = feed.scrollHeight;
 }
 
-lobbyMaterials.append(...meetingMaterials);
-document.querySelector("#open-local-monitor").addEventListener("click", () => {
-  meetingStatus.textContent = "";
-  suiteClose.hidden = true;
-  suiteLink.replaceChildren();
-  showMonitor(true);
-});
 document.querySelector("#return-to-meetings").addEventListener("click", () => {
   connectedMeeting = null;
   meetingStatus.textContent = "";
@@ -331,22 +324,24 @@ async function refreshSuiteRooms(resume = false) {
   suiteListStatus.textContent = "";
   if (!suiteEnabled) {
     suiteList.replaceChildren();
-    meetingStatus.textContent = result.reason || "외부 회의를 열려면 설정에서 운영자 등록과 터널 연결을 완료하세요.";
+    meetingStatus.textContent = result.reason || "터널 연결을 확인할 수 없습니다. cloudflared 설치 상태를 확인하세요.";
     return;
   }
   const owned = new Set(result.ownedRoomIds);
   const localRooms = result.rooms.filter(room => owned.has(room.id));
   const localButtons = new Map();
   suiteList.replaceChildren(...result.rooms.map(room => {
-    const row = document.createElement("li");
-    const name = document.createElement("strong");
+    const row = document.createElement("tr");
+    const name = document.createElement("th");
+    name.scope = "row";
     name.textContent = room.name;
-    name.title = room.name;
-    const id = document.createElement("span");
-    id.textContent = "회의 ID " + room.id.toUpperCase();
-    const status = document.createElement("span");
-    status.textContent = room.online ? "자료 연결됨" : "자료 연결 끊김";
-    row.append(name, id, status);
+    const id = document.createElement("td");
+    id.textContent = room.id.toUpperCase();
+    const status = document.createElement("td");
+    status.textContent = room.online ? "연결됨" : "연결 끊김";
+    const participation = document.createElement("td");
+    const management = document.createElement("td");
+    row.append(name, id, status, participation, management);
     if (owned.has(room.id)) {
       const join = document.createElement("button");
       join.type = "submit";
@@ -355,7 +350,7 @@ async function refreshSuiteRooms(resume = false) {
       join.setAttribute("form", meetingForm.id);
       join.textContent = "기존 회의 연결";
       localButtons.set(room.id, join);
-      row.append(join);
+      participation.append(join);
     } else {
       const join = document.createElement("a");
       const url = new URL("/", suiteDirectory);
@@ -364,8 +359,31 @@ async function refreshSuiteRooms(resume = false) {
       join.target = "_blank";
       join.rel = "noopener";
       join.textContent = "웹에서 참여";
-      row.append(join);
+      participation.append(join);
     }
+    const close = document.createElement("button");
+    close.type = "button";
+    close.textContent = "강제 종료";
+    close.addEventListener("click", async () => {
+      const adminCode = window.prompt(`「${room.name}」 회의를 강제 종료할 운영자 그룹 등록 키를 입력하세요.`);
+      if (!adminCode?.trim()) return;
+      close.disabled = true;
+      let message = "회의를 종료했습니다.";
+      try {
+        await suiteRoomRequest({action: "force-close", id: room.id, adminCode: adminCode.trim()});
+      } catch (error) {
+        message = error.message;
+      }
+      try {
+        await refreshSuiteRooms();
+        suiteListStatus.textContent = message;
+      } catch (error) {
+        suiteListStatus.textContent = message + " · 목록 새로고침 실패";
+      } finally {
+        close.disabled = false;
+      }
+    });
+    management.append(close);
     return row;
   }));
   suiteListStatus.textContent = result.rooms.length ? "" : "열린 회의가 없습니다.";
@@ -673,15 +691,27 @@ meetingForm.addEventListener("submit", async event => {
     suiteClose.hidden = !connectedMeeting.managed;
     suiteLink.replaceChildren();
     if (connectedMeeting.managed) {
-      const url = new URL("/", suiteDirectory);
-      url.searchParams.set("room", connection.room);
-      const copy = document.createElement("button");
-      copy.type = "button";
-      copy.textContent = "회의 ID " + connection.room.toUpperCase() + " · 참여 링크 복사";
-      copy.addEventListener("click", () => navigator.clipboard.writeText(url.href)
-        .then(() => { meetingStatus.textContent = "참여 링크를 복사했습니다."; })
-        .catch(() => { meetingStatus.textContent = url.href; }));
-      suiteLink.append(copy);
+      for (const [role, label] of [
+        ["viewer", "회의 ID " + connection.room.toUpperCase() + " · 참여 링크 복사"],
+        ["admin", "관리자 링크 복사"],
+      ]) {
+        const copy = document.createElement("button");
+        copy.type = "button";
+        copy.textContent = label;
+        copy.addEventListener("click", async () => {
+          let link;
+          try {
+            const links = await suiteRoomRequest({action: "share-links", id: connection.room});
+            link = links[role];
+            await navigator.clipboard.writeText(link);
+            meetingStatus.textContent = role === "admin" ? "관리자 링크를 복사했습니다." : "참여 링크를 복사했습니다.";
+          } catch (error) {
+            if (link) window.prompt("링크를 복사하세요.", link);
+            else meetingStatus.textContent = error.message;
+          }
+        });
+        suiteLink.append(copy);
+      }
     }
 
     showMonitor(true);

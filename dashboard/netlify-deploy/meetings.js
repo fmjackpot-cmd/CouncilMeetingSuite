@@ -1,10 +1,11 @@
 const endpoint = '/.netlify/functions/room-directory';
-const search = document.querySelector('#search');
 const refresh = document.querySelector('#refresh');
 const status = document.querySelector('#status');
 const list = document.querySelector('#rooms');
 let rooms = [];
-search.value = new URL(location.href).searchParams.get('room') || '';
+const params = new URL(location.href).searchParams;
+const linkedRoom = params.get('room')?.toLowerCase();
+const adminLink = params.get('mode') === 'admin';
 
 function joinForm(room) {
   const form = document.createElement('form');
@@ -20,7 +21,7 @@ function joinForm(room) {
   const controls = document.createElement('div');
   controls.className = 'join-controls';
   controls.append(code, submit);
-  form.append(controls, feedback);
+  form.append(feedback, controls);
   form.addEventListener('submit', async event => {
     event.preventDefault();
     submit.disabled = true;
@@ -43,7 +44,9 @@ function joinForm(room) {
       const handoff = document.createElement('form');
       handoff.method = 'POST';
       handoff.action = target.href;
-      for (const [name, value] of Object.entries({ id: room.id, code: code.value })) {
+      const fields = { id: room.id, code: code.value };
+      if (adminLink && room.id === linkedRoom) fields.mode = 'admin';
+      for (const [name, value] of Object.entries(fields)) {
         const input = document.createElement('input');
         Object.assign(input, { type: 'hidden', name, value });
         handoff.append(input);
@@ -59,9 +62,11 @@ function joinForm(room) {
   return form;
 }
 function render() {
-  const query = search.value.trim().toLowerCase();
-  const matches = rooms.filter(room => room.name.toLowerCase().includes(query) || room.id.includes(query));
-  list.replaceChildren(...matches.map(room => {
+  const orderedRooms = [...rooms];
+  if (linkedRoom) {
+    orderedRooms.sort((a, b) => Number(b.id === linkedRoom) - Number(a.id === linkedRoom));
+  }
+  list.replaceChildren(...orderedRooms.map(room => {
     const row = document.createElement('li');
     const heading = document.createElement('strong');
     heading.textContent = room.name;
@@ -73,7 +78,7 @@ function render() {
     row.append(heading, id, connection, joinForm(room));
     return row;
   }));
-  status.textContent = matches.length ? '' : query ? '검색 조건과 일치하는 회의가 없습니다.' : '열린 회의가 없습니다.';
+  status.textContent = rooms.length ? '' : '열린 회의가 없습니다.';
 }
 
 async function loadRooms() {
@@ -93,8 +98,5 @@ async function loadRooms() {
   }
 }
 
-search.addEventListener('input', () => {
-  if (!refresh.disabled && rooms.length) render();
-});
 refresh.addEventListener('click', loadRooms);
 loadRooms();
