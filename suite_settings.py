@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
-SUITE_USER_AGENT = "CouncilMeetingSuite/1.5.14"
+SUITE_USER_AGENT = "CouncilMeetingSuite/1.5.16"
 CLOUDFLARED_DOWNLOAD_URL = "https://developers.cloudflare.com/tunnel/downloads/#windows"
 
 

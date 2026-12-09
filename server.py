@@ -1,6 +1,8 @@
 import argparse
 import csv
 import hashlib
+import hmac
+import secrets
 import io
 import json
 import os
@@ -573,6 +575,15 @@ class Handler(BaseHTTPRequestHandler):
                     body = json.loads(self.rfile.read(size))
                     action = body.get("action")
                     room = body.get("id")
+                    if action == "share-links" and isinstance(room, str) and room in owners:
+                        expiry = int(time.time()) + 8 * 60 * 60
+                        links = {}
+                        for role in ("viewer", "admin"):
+                            value = f"{room}.{role}.{expiry}"
+                            signature = hmac.new(self.server.suite_link_secret.encode(), value.encode(), hashlib.sha256).hexdigest()
+                            links[role] = f"{public_url}/__suite/invite?ticket={value}.{signature}"
+                        self.send_json(links)
+                        return
                     if action == "create" and registration_key:
                         token = registration_key
                         payload = {"action": action, "name": body["name"], "code": body["code"],
@@ -957,9 +968,10 @@ def main():
         server = CaptionServer(("127.0.0.1", args.port), Handler)
     except OSError as error:
         parser.exit(1, f"포트 {args.port}에서 시작하지 못했습니다. 실행 중인 자막 서버를 확인하세요. ({error})\n")
+    server.suite_link_secret = secrets.token_hex(32)
     node = find_node(STORAGE_HOME, APP_HOME, WEB.parent)
     if node:
-        dashboard_context = dashboard_server(WEB.parent, STORAGE_HOME, args.dashboard_port, args.tunnel_relay_port, node=node)
+        dashboard_context = dashboard_server(WEB.parent, STORAGE_HOME, args.dashboard_port, args.tunnel_relay_port, node=node, link_secret=server.suite_link_secret)
     else:
         dashboard_context = nullcontext(("", None, ""))
         print("Node.js runtime is missing. Caption monitoring remains available.", flush=True)

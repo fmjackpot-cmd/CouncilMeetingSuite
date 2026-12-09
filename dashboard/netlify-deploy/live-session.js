@@ -844,7 +844,9 @@
     session.onStatus('offline');
     const params = new URL(location.href).searchParams;
     const room = params.get('room');
-    if (room && params.get('mode') === 'admin' && !directoryEndpoint) openMeeting('admin');
+    if (room && root.DASHBOARD_CONFIG?.meetingInviteAdmin) {
+      join(room, 'suite-invite-admin').catch(error => session.onStatus('error', error.message));
+    } else if (room && params.get('mode') === 'admin' && !directoryEndpoint) openMeeting('admin');
     else if (room) join(room, '').catch(error => {
       session.onStatus('error', error.message);
       if (directoryEndpoint && (entryMode !== 'create' || !dialog.open)) openMeeting('viewer');

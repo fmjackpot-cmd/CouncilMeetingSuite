@@ -696,23 +696,27 @@ meetingForm.addEventListener("submit", async event => {
     suiteClose.hidden = !connectedMeeting.managed;
     suiteLink.replaceChildren();
     if (connectedMeeting.managed) {
-      const url = new URL("/", suiteDirectory);
-      url.searchParams.set("room", connection.room);
-      const copy = document.createElement("button");
-      copy.type = "button";
-      copy.textContent = "회의 ID " + connection.room.toUpperCase() + " · 참여 링크 복사";
-      copy.addEventListener("click", () => navigator.clipboard.writeText(url.href)
-        .then(() => { meetingStatus.textContent = "참여 링크를 복사했습니다."; })
-        .catch(() => { meetingStatus.textContent = url.href; }));
-      const adminUrl = new URL(url);
-      adminUrl.searchParams.set("mode", "admin");
-      const copyAdmin = document.createElement("button");
-      copyAdmin.type = "button";
-      copyAdmin.textContent = "관리자 링크 복사";
-      copyAdmin.addEventListener("click", () => navigator.clipboard.writeText(adminUrl.href)
-        .then(() => { meetingStatus.textContent = "관리자 링크를 복사했습니다."; })
-        .catch(() => { meetingStatus.textContent = adminUrl.href; }));
-      suiteLink.append(copy, copyAdmin);
+      for (const [role, label] of [
+        ["viewer", "회의 ID " + connection.room.toUpperCase() + " · 참여 링크 복사"],
+        ["admin", "관리자 링크 복사"],
+      ]) {
+        const copy = document.createElement("button");
+        copy.type = "button";
+        copy.textContent = label;
+        copy.addEventListener("click", async () => {
+          let link;
+          try {
+            const links = await suiteRoomRequest({action: "share-links", id: connection.room});
+            link = links[role];
+            await navigator.clipboard.writeText(link);
+            meetingStatus.textContent = role === "admin" ? "관리자 링크를 복사했습니다." : "참여 링크를 복사했습니다.";
+          } catch (error) {
+            if (link) window.prompt("링크를 복사하세요.", link);
+            else meetingStatus.textContent = error.message;
+          }
+        });
+        suiteLink.append(copy);
+      }
     }
 
     showMonitor(true);

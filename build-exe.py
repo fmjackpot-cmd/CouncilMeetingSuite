@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 PDFJS = Path("node_modules/pdfjs-dist")
-EXE_VERSION = (1, 5, 14)
+EXE_VERSION = (1, 5, 16)
 
 
 def main():
@@ -42,12 +42,17 @@ def main():
     )
     flags = [
         sys.executable, "-m", "PyInstaller", "--onefile", "--windowed",
-        "--noconfirm", "--noupx", "--name", f"CouncilMeetingSuite-{version}",
+        "--noconfirm", "--clean", "--optimize", "1", "--name", f"CouncilMeetingSuite-{version}",
         "--distpath", "dist", "--workpath", ".build/pyinstaller", "--specpath", ".build",
         "--exclude-module", "kiwipiepy_model", "--copy-metadata", "kiwipiepy",
         "--hidden-import", "pystray._win32",
         "--version-file", str(version_file),
     ]
+    upx_directory = os.environ.get("SUITE_BUILD_UPX_DIR", "").strip()
+    if upx_directory:
+        flags.extend(["--upx-dir", upx_directory])
+    else:
+        flags.append("--noupx")
     from suite_settings import directory_settings, find_cloudflared, public_origin
     storage = Path(os.environ["LOCALAPPDATA"]) / "CouncilMeetingSuite"
     directory, key = directory_settings(storage)
