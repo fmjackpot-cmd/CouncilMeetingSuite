@@ -8,7 +8,7 @@ const pagePaths = new Set(['/', '/index.html', '/live-session.js', '/dashboard-c
 
 export function createRelayGate({ directoryOrigin, publicOrigin, linkSecret, fetchDirectory = fetch }) {
   const sessions = new Map();
-  function startSession(response, id, admin = false, expires = Date.now() + lifetime, promptAdmin = false) {
+  function startSession(response, id, admin = false, expires = Date.now() + lifetime) {
     const now = Date.now();
     for (const [token, session] of sessions) if (session.expires <= now) sessions.delete(token);
     if (sessions.size >= 2048) {
@@ -18,7 +18,7 @@ export function createRelayGate({ directoryOrigin, publicOrigin, linkSecret, fet
     const token = randomBytes(32).toString('hex');
     sessions.set(token, { id, admin, expires });
     response.writeHead(303, {
-      Location: '/?room=' + id + (promptAdmin ? '&mode=admin' : ''),
+      Location: '/?room=' + id,
       'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
       'Set-Cookie': 'suite_session=' + token + '; Max-Age=' + Math.ceil((expires - now) / 1000) +
         '; Path=/; HttpOnly; Secure; SameSite=Lax',
@@ -49,7 +49,9 @@ export function createRelayGate({ directoryOrigin, publicOrigin, linkSecret, fet
       return false;
     }
     if (request.method === 'POST' && url.pathname === '/__suite/join') {
-      if (!directoryOrigin || request.headers.origin !== directoryOrigin) {
+      const fromDirectory = request.headers.origin === directoryOrigin ||
+        (directoryOrigin === 'https://meet.enylyn.stream' && request.headers.origin === 'https://ccmsuite.pages.dev');
+      if (!directoryOrigin || !fromDirectory) {
         response.writeHead(403).end();
         return false;
       }
@@ -84,7 +86,7 @@ export function createRelayGate({ directoryOrigin, publicOrigin, linkSecret, fet
         response.writeHead(503).end();
         return false;
       }
-      startSession(response, id, false, undefined, form.get('mode') === 'admin');
+      startSession(response, id);
       return false;
     }
     const cookie = request.headers.cookie?.match(/(?:^|; )suite_session=([a-f0-9]{64})(?:;|$)/);
@@ -97,7 +99,6 @@ export function createRelayGate({ directoryOrigin, publicOrigin, linkSecret, fet
         const entry = new URL('/', directoryOrigin);
         if (roomPattern.test(room || '')) {
           entry.searchParams.set('room', room);
-          if (url.searchParams.get('mode') === 'admin') entry.searchParams.set('mode', 'admin');
         }
         response.writeHead(303, { Location: entry.href, 'Cache-Control': 'no-store' }).end();
         return false;

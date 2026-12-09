@@ -31,8 +31,12 @@ const sessionScript = sessionSource
 const serveDashboard = server.listeners('request')[0];
 server.off('request', serveDashboard);
 server.on('request', (request, response) => {
-  const pathname = new URL(request.url, 'http://127.0.0.1').pathname;
-  if (pathname === '/live-session.js' && ['GET', 'HEAD'].includes(request.method)) {
+  const url = new URL(request.url, 'http://127.0.0.1');
+  const { pathname } = url;
+  if (managed && directoryOrigin && ['GET', 'HEAD'].includes(request.method) &&
+      ['/', '/index.html'].includes(pathname) && !url.search) {
+    response.writeHead(303, { Location: new URL('/', directoryOrigin).href, 'Cache-Control': 'no-store' }).end();
+  } else if (pathname === '/live-session.js' && ['GET', 'HEAD'].includes(request.method)) {
     response.writeHead(200, {'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store'});
     response.end(request.method === 'HEAD' ? undefined : sessionScript);
   } else if (['/server-manager.html', '/server-manager.js', '/__local/owner/info', '/__local/owner/firewall'].includes(pathname)) {

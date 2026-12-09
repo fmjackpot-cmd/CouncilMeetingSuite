@@ -68,10 +68,13 @@ def directory_settings(storage):
         if config.is_file():
             bundled = json.loads(config.read_text(encoding="utf-8"))
     url = saved.get("url") or os.environ.get("SUITE_DIRECTORY_URL") or bundled.get("url") or "https://meet.enylyn.stream"
-    if url.rstrip("/") == "https://ccmsuite.pages.dev" and bundled.get("url") == "https://meet.enylyn.stream":
-        url = bundled["url"]
+    def canonical_directory(value):
+        origin = value.rstrip("/")
+        return "https://meet.enylyn.stream" if origin == "https://ccmsuite.pages.dev" else origin
+
+    url = canonical_directory(url)
     key = saved.get("registrationKey") or os.environ.get("SUITE_REGISTRATION_KEY", "").strip()
-    if not key and bundled.get("url") == url.rstrip("/"):
+    if not key and canonical_directory(bundled.get("url", "")) == url:
         key = bundled.get("registrationKey", "")
     return url, key
 
