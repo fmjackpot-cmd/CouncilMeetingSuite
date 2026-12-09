@@ -9,7 +9,6 @@ if (!startScreen || !startScreen.includes('id="start-admin"') || !startScreen.in
 }
 
 const publicStartScreen = startScreen
-  .replaceAll(' aria-haspopup="dialog" aria-controls="meeting-dialog"', '')
   .replace('<strong>회의 개설하기</strong>', '<strong>관리자 접속</strong>')
   .replace('회의 이름과 PDF로<br>새 회의를 개설합니다.', '열려 있는 회의를 선택하고<br>관리자 링크로 접속합니다.')
   .replace('회의 개설 <i', '관리자 접속 <i')
@@ -25,25 +24,30 @@ const landing = `<!doctype html>
   <title>예상질의 대시보드</title>
   <link rel="stylesheet" href="vendor/all.min.css">
   <link rel="stylesheet" href="style.css">
+  <style>
+    #meeting-list form { flex: 1 1 100%; }
+    #meeting-list .join-controls { display: flex; align-items: center; gap: 8px; }
+    #meeting-list .join-controls input { flex: 1; }
+    #meeting-list .join-controls button { margin: 0; width: auto; white-space: nowrap; }
+  </style>
 </head>
 <body class="lan">
   ${publicStartScreen}
-  <script>
-    const source = new URL(location.href);
-    const meetingsUrl = (mode, room) => {
-      const destination = new URL('meetings.html', source);
-      destination.searchParams.set('mode', mode);
-      if (room) destination.searchParams.set('room', room);
-      return destination.href;
-    };
-    const room = source.searchParams.get('room');
-    if (room) {
-      location.replace(meetingsUrl(source.searchParams.get('mode') === 'admin' ? 'admin' : 'viewer', room));
-    } else {
-      document.getElementById('start-admin').addEventListener('click', () => location.assign(meetingsUrl('admin')));
-      document.getElementById('start-viewer').addEventListener('click', () => location.assign(meetingsUrl('viewer')));
-    }
-  </script>
+  <dialog id="meeting-dialog" class="meeting-dialog" aria-labelledby="meeting-heading">
+    <div class="meeting-dialog-heading">
+      <h2 id="meeting-heading">열린 회의</h2>
+      <form method="dialog"><button type="submit">닫기</button></form>
+    </div>
+    <section id="meeting-directory" aria-label="회의 목록">
+      <p id="admin-instruction" hidden>모니터링 화면에서 복사한 관리자 링크를 해당 회의에 입력하세요.</p>
+      <div class="meeting-directory-tools">
+        <button id="refresh" type="button">목록 새로고침</button>
+      </div>
+      <p id="status" role="status" aria-live="polite"></p>
+      <div id="meeting-list" role="list"></div>
+    </section>
+  </dialog>
+  <script type="module" src="meetings.js?v=7"></script>
 </body>
 </html>
 `;
