@@ -47,7 +47,7 @@ export async function onRequest(context) {
       return await createDirectory({
         store: createRoomStore(database), registrationKey, adminKey: registrationKey, domain, hashCode,
         hashOwner: (owner, salt) => digest(salt + ':' + owner),
-        allowAction: action => action === 'force-close'
+        allowAction: action => ['force-close', 'join-admin'].includes(action)
           ? allowRequest(context, 'room-admin', 10)
           : !['join', 'create'].includes(action) || allowRequest(context, 'directory', 60),
       })(request);
