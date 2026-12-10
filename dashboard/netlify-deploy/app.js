@@ -1385,7 +1385,20 @@ ${contextText}
   return [];
 }
 
-async function parseUploadedPdf(pdfDoc, fileName, detectType = false) {
+async function sharedToc(bytes, source, version) {
+  const [{inspectToc}, {openTocPdf}, {loadTocRules}] = await Promise.all([
+    import('/toc-engine/question-parser.mjs'), import('/toc-engine/toc-pdf.mjs'), import('/toc-engine/toc-rules.mjs'),
+  ]);
+  const active = await loadTocRules({version});
+  const task = openTocPdf(new Uint8Array(bytes.slice(0)));
+  try {
+    return await inspectToc(await task.promise, source, active);
+  } finally {
+    await task.destroy();
+  }
+}
+
+async function parseUploadedPdf(pdfDoc, fileName, detectType = false, tocRuleVersion) {
   const loadingOverlay = document.getElementById('ai-loading-overlay');
   const loadingTitle = document.getElementById('ai-loading-title');
   const loadingDesc = document.getElementById('ai-loading-desc');
@@ -1394,8 +1407,27 @@ async function parseUploadedPdf(pdfDoc, fileName, detectType = false) {
   if (loadingTitle) loadingTitle.innerText = "PDF 전체 텍스트 및 구조 분석 중...";
   if (loadingDesc) loadingDesc.innerText = "문서의 표지, 목차, 질문 목록 및 본문 쪽수를 정밀 스캔하고 있습니다.";
 
-  // 1. Fast Full Text Extraction
   currentTocReview = null;
+  try {
+    const source = detectType ? 'auto' : currentDocumentType === 'receipt' ? 'receipt' : 'questions';
+    const result = await sharedToc(currentPdfBytes, source, tocRuleVersion);
+    if (tocRuleVersion || !geminiApiKey || !result.missingIds?.length) {
+      currentDocumentType = result.kind === 'questions' ? 'questions' : 'receipt';
+      currentItems = result.items;
+      tocPages = result.tocPages.length ? result.tocPages : currentDocumentType === 'questions' ? [1] : [];
+      pdfToPrintedMap = result.printedPages;
+      currentTocReview = {tocCount: result.review?.tocCount ?? result.items.length,
+        bodyCount: result.review?.bodyCount ?? result.items.filter(row => row.startPdfPage).length, issues: result.issues};
+      if (loadingOverlay) loadingOverlay.style.display = 'none';
+      return;
+    }
+  } catch (error) {
+    if (tocRuleVersion) throw error;
+    console.warn('공용 목차 분석을 완료하지 못했습니다:', error.message);
+  }
+
+  // Older deployments and documents that need the dashboard's existing recovery.
+
   const pageTexts = await extractAllPagesText(pdfDoc, detectType);
   if (detectType) {
     const hasReceiptTable = pageTexts.some(({ text }) => {
@@ -2066,13 +2098,13 @@ function applyZoom(newScale) {
 // 7. PDF FILE LOADING & DYNAMIC REFRESH PIPELINE
 // ==========================================================================
 
-async function loadPdfBuffer(buffer, fileName, hosted = false, documentType = 'auto') {
-  const task = pdfLoadQueue.catch(() => {}).then(() => loadPdfBufferNow(buffer, fileName, hosted, documentType));
+async function loadPdfBuffer(buffer, fileName, hosted = false, documentType = 'auto', tocRuleVersion) {
+  const task = pdfLoadQueue.catch(() => {}).then(() => loadPdfBufferNow(buffer, fileName, hosted, documentType, tocRuleVersion));
   pdfLoadQueue = task;
   return task;
 }
 
-async function loadPdfBufferNow(buffer, fileName, hosted = false, documentType = 'auto') {
+async function loadPdfBufferNow(buffer, fileName, hosted = false, documentType = 'auto', tocRuleVersion) {
   if (!buffer || buffer.byteLength === 0) {
     alert("선택한 파일이 비어있습니다.");
     return;
@@ -2103,7 +2135,7 @@ async function loadPdfBufferNow(buffer, fileName, hosted = false, documentType =
     currentPdfDoc = await loadingTask.promise;
 
     // Dynamic Adaptive Parsing for Uploaded PDF
-    await parseUploadedPdf(currentPdfDoc, fileName, documentType === 'auto');
+    await parseUploadedPdf(currentPdfDoc, fileName, documentType === 'auto', tocRuleVersion);
     meetingDocument.documentType = currentDocumentType;
 
     // Initial Start: Open Question 1 or TOC
@@ -2444,11 +2476,11 @@ async function loadSharedPdf(descriptor) {
     if (id !== descriptor.id) throw new Error('회의 PDF 검증에 실패했습니다. 관리자가 자료를 다시 전송해주세요.');
     if (revision !== documentLoadRevision) throw new Error('다른 자료를 불러오는 중입니다. 다시 시도해주세요.');
     loadingStarted = true;
-    if (!await loadPdfBuffer(bytes, descriptor.name, true, descriptor.documentType)) throw new Error('회의 PDF를 분석하지 못했습니다.');
+    if (!await loadPdfBuffer(bytes, descriptor.name, true, descriptor.documentType, descriptor.tocRuleVersion)) throw new Error('회의 PDF를 분석하지 못했습니다.');
     meetingDocument.shared = descriptor;
   } catch (error) {
     if (loadingStarted && previous?.document.ready && revision === documentLoadRevision) {
-      await loadPdfBuffer(previous.bytes, previous.name, previous.document.hosted, previous.document.documentType);
+      await loadPdfBuffer(previous.bytes, previous.name, previous.document.hosted, previous.document.documentType, previous.document.shared?.tocRuleVersion);
       meetingDocument = previous.document;
       if (previous.target.mode === 'question') await openQuestion(previous.target.questionId, true, false);
       else await openTocView(true, false);

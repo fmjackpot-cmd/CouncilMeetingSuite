@@ -27,6 +27,10 @@ CREATE TABLE IF NOT EXISTS documents (
     id TEXT PRIMARY KEY, filename TEXT UNIQUE NOT NULL, kind TEXT NOT NULL,
     size INTEGER NOT NULL, modified_ns INTEGER NOT NULL, index_version INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS document_toc_rules (
+    document_id TEXT PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE,
+    rule_version TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS entries (
     document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
     entry_key TEXT NOT NULL, parent_key TEXT, number TEXT NOT NULL, category TEXT NOT NULL,
@@ -144,6 +148,13 @@ def manage_group(database, payload, assets):
         raise ValueError("자료 관리 요청을 확인하세요.")
 
 
+def document_toc_rule(database, document_id):
+    if not database.execute("SELECT 1 FROM sqlite_master WHERE name = 'document_toc_rules'").fetchone():
+        return None
+    row = database.execute("SELECT rule_version FROM document_toc_rules WHERE document_id = ?", (document_id,)).fetchone()
+    return row["rule_version"] if row else None
+
+
 def catalog(database, assets):
     documents = []
     for row in database.execute("""
@@ -166,7 +177,7 @@ def catalog(database, assets):
         """, (document_id,)).fetchall()
         documents.append({
             "id": document_id, "kind": row["kind"], "filename": row["filename"], "size": row["size"],
-            "groupId": row["group_id"],
+            "groupId": row["group_id"], "tocRuleVersion": document_toc_rule(database, document_id),
             "pageCount": len(pages), "entryCount": len(entries),
             "reviewCount": sum(entry["end_page"] is None for entry in entries),
             "printedPages": {page["pdf_page"]: page["printed_page"] for page in pages if page["printed_page"]},
@@ -294,6 +305,11 @@ def store_document(database, document_id, path, stamp, parsed):
         database.execute("DELETE FROM documents WHERE id = ? OR filename = ?", (document_id, path.name))
         database.execute("INSERT INTO documents VALUES (?, ?, ?, ?, ?, ?)",
                          (document_id, path.name, parsed["kind"], *stamp, INDEX_VERSION))
+        rule_version = parsed.get("tocRuleVersion")
+        if rule_version is not None:
+            if not isinstance(rule_version, str) or not re.fullmatch(r"[0-9]{1,6}(\.[0-9]{1,6}){2}", rule_version):
+                raise ValueError("목차 규칙 버전이 올바르지 않습니다.")
+            database.execute("INSERT INTO document_toc_rules VALUES (?, ?)", (document_id, rule_version))
         database.executemany("""
             INSERT INTO entries VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, ((

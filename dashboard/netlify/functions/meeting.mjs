@@ -116,6 +116,12 @@ export function createHandler({ store, documents, adminKey, broker, now = Date.n
           return json({ error: '오래된 업로드입니다. PDF를 다시 업로드해주세요.' }, 410);
         }
         document = documentInfo(room, body.fileId, entry.metadata);
+        if (body.tocRuleVersion !== undefined) {
+          if (typeof body.tocRuleVersion !== 'string' || !/^\d{1,6}(?:\.\d{1,6}){2}$/.test(body.tocRuleVersion)) {
+            return json({ error: '목차 규칙 버전이 올바르지 않습니다.' }, 400);
+          }
+          document.tocRuleVersion = body.tocRuleVersion;
+        }
       } else if (document && document.id !== body.documentId) {
         return json({ error: '회의 자료로 업로드한 PDF에서 문항을 선택해주세요.' }, 409);
       }

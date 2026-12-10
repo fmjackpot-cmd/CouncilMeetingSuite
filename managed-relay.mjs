@@ -1,4 +1,5 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { isTocAsset } from './toc-assets.mjs';
 
 const lifetime = 8 * 60 * 60 * 1000;
 const roomPattern = /^[abcdefghjkmnpqrstuvwxyz23456789]{5}$/;
@@ -114,7 +115,7 @@ export function createRelayGate({ directoryOrigin, publicOrigin, linkSecret, fet
     }
     request.suiteAdmin = session.admin;
     if (protectedPaths.has(url.pathname) ? url.searchParams.get('room') === session.id :
-        pagePaths.has(url.pathname) || url.pathname.startsWith('/vendor/')) return true;
+        pagePaths.has(url.pathname) || url.pathname.startsWith('/vendor/') || isTocAsset(url.pathname)) return true;
     response.writeHead(404).end();
     return false;
   };

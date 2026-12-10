@@ -546,11 +546,11 @@ async function syncMeetingMaterials(connection, state) {
     await materialsReady;
     await loadMaterials();
     const sync = async (document, picker) => {
-      if (!picker.kinds.includes(materialBooks.get(document.id)?.kind)) {
+      const cached = materialBooks.get(document.id);
+      if (!picker.kinds.includes(cached?.kind) || (document.tocRuleVersion && cached?.tocRuleVersion !== document.tocRuleVersion)) {
         if (!document.fileId) throw new Error("방에 다운로드할 PDF가 없고 로컬 SQLite 색인도 찾을 수 없습니다.");
         meetingStatus.textContent = "회의 PDF 동기화 및 SQLite 색인 중 · " + document.name;
-        await indexMaterialFile(await downloadMeetingPdf(connection, document), picker, document.id);
-        await loadMaterials();
+        await indexMaterialFile(await downloadMeetingPdf(connection, document), picker, document.id, document.tocRuleVersion);
       }
       if (!picker.kinds.includes(materialBooks.get(document.id)?.kind)) {
         throw new Error("동기화한 PDF 색인을 확인하지 못했습니다.");
@@ -673,10 +673,24 @@ meetingForm.addEventListener("submit", async event => {
     if (action === "join" && !connection.room) throw new Error("연결할 회의를 선택하세요.");
     if (action === "create") {
       await Promise.all([materialsReady, browserBooksReady]);
-      const selected = selectedBooks();
-      const book = selected.find(item => item.kind === "questions");
+      let selected = selectedBooks();
+      let book = selected.find(item => item.kind === "questions");
       if (!book) throw new Error("먼저 예상질의답변서를 선택하세요.");
       if (!name.trim() || !code.trim()) throw new Error("회의 이름과 참여 접속코드를 입력하세요.");
+      const {loadTocRules} = await import("./toc-rules.mjs");
+      const {rules} = await loadTocRules();
+      const reindexed = [];
+      for (const item of selected) {
+        if (item.tocRuleVersion === rules.version) { reindexed.push(item); continue; }
+        const picker = sourcePickers.find(input => input.kinds.includes(item.kind));
+        meetingStatus.textContent = "목차 규칙 " + rules.version + " 적용 중";
+        const file = item.file ?? new File([await meetingPdf(item)], item.filename, {type: "application/pdf"});
+        const id = await indexMaterialFile(file, picker, undefined, rules.version);
+        reindexed.push(materialBooks.get(id));
+        selectSource(picker, id);
+      }
+      selected = reindexed;
+      book = selected.find(item => item.kind === "questions");
       reservedRoom = await suiteRoomRequest({action: "create", name: name.trim(), code});
       connection.room = reservedRoom.id;
       const referenceBooks = selected.filter(item => item.kind !== "questions");
@@ -693,6 +707,7 @@ meetingForm.addEventListener("submit", async event => {
         referenceBooks);
       ({state} = await writeMeeting(connection, {action: "create-document", mode: "toc",
         documentId: document.id, fileId: document.fileId, ...(referenceFileIds.length && {referenceFileIds}),
+        ...(book.tocRuleVersion && {tocRuleVersion: book.tocRuleVersion}),
         ...(authentication.supportsReferenceIndexes && Object.keys(referenceIndexes).length && {referenceIndexes})}));
       if (referenceFileIds.length && state?.referenceDocuments?.length !== referenceFileIds.length) {
         throw new Error("회의 서버에 원자료 등록을 지원하는 버전이 필요합니다.");
@@ -793,17 +808,20 @@ Promise.all([materialsReady, browserBooksReady]).then(() => {
   }
 });
 
-async function indexMaterialFile(file, picker, expectedId) {
+async function indexMaterialFile(file, picker, expectedId, pinnedVersion) {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const id = await meetingPdfId(bytes);
   if (expectedId && expectedId !== id) throw new Error("회의에 등록된 PDF와 다운로드한 파일이 다릅니다.");
-  let kind = materialBooks.get(id)?.kind;
-  if (!kind) {
+  const {loadTocRules} = await import("./toc-rules.mjs");
+  const active = await loadTocRules({version: pinnedVersion});
+  const existing = materialBooks.get(id);
+  let kind = existing?.kind;
+  if (!kind || existing?.tocRuleVersion !== active.rules.version) {
     if (picker.loading) picker.status.textContent = "PDF 분석 중…";
     const {parseMaterialBook} = await import("./question-parser.mjs");
     const task = await loadPdf(file, null, bytes);
     try {
-      const book = await parseMaterialBook(await task.promise, picker.key);
+      const book = await parseMaterialBook(await task.promise, picker.key, active);
       if (!picker.kinds.includes(book.kind)) throw new Error("선택 영역과 PDF 종류가 일치하지 않습니다.");
       const header = JSON.stringify({filename: file.name, id, book}) + "\n";
       const response = await fetch("/api/materials/index", {
@@ -814,6 +832,7 @@ async function indexMaterialFile(file, picker, expectedId) {
       const result = await response.json();
       if (result.error) throw new Error(result.error);
       kind = result.kind;
+      await loadMaterials();
     } finally {
       await task.destroy().catch(console.error);
     }
@@ -834,7 +853,6 @@ for (const picker of sourcePickers) {
     try {
       await materialsReady;
       const id = await indexMaterialFile(file, picker);
-      if (!materialBooks.has(id)) await loadMaterials();
       picker.status.textContent = "";
       selectSource(picker, id);
     } catch (error) {

@@ -36,13 +36,23 @@ Cloudflare API 토큰은 Netlify에만 둡니다.
 모니터링에서 회의 이름, 접속코드와 자료를 선택해 개설합니다. 참여자에게는 공통 주소와 회의 ID, 접속코드를 안내합니다.
 PDF는 해당 운영자 PC에서 제공합니다. PC 연결이 끊기면 웹 목록과 마지막으로 기록된 페이지 번호가 남고, PDF 열람은 터널 연결 후 재개됩니다.
 
+## PDF 목차 검사
+
+`목차 검사 실행.bat`을 열고 PDF와 자료 종류를 선택합니다. 기본 검사는 공개 서버의 현행 규칙을 사용하고,
+규칙 JSON을 함께 선택하면 같은 PDF의 문항과 본문 범위가 어떻게 달라지는지 비교합니다.
+검사할 PDF는 브라우저에서 읽습니다. 규칙 버전과 검토 항목을 확인하고 실제 PDF 쪽 링크로 결과를 점검할 수 있습니다.
+
+공개 규칙을 보완할 때는 `cloudflare-pages/toc-rules/releases`에 새 버전의 JSON을 추가하고
+`current.txt`를 해당 버전으로 바꿉니다. 기존 버전 파일은 열린 회의에서 계속 참조합니다.
+모니터링에서 회의를 개설할 때 당시 규칙 버전으로 PDF를 색인하고, 대시보드도 같은 버전을 사용합니다.
+
 ## 빌드
 
 1. `npm ci`로 PDF.js를 준비합니다.
 2. 예상질의대시보드의 `npm run build:windows` ZIP에서 `runtime` 폴더를 이 프로젝트의 `dashboard` 아래에 풉니다.
 3. Python 환경에 `requirements-nlp.txt`, PyInstaller, pystray, Pillow를 설치한 뒤 `python build-exe.py`를 실행합니다.
 
-배포 시 uild-exe.py의 EXE_VERSION을 올립니다. Conda에서 빌드할 때는 해당 환경을 활성화해 SQLite와 HTTPS DLL이 검색되도록 합니다.
+배포 시 `build-exe.py`의 `EXE_VERSION`을 올립니다. 빌드 직전에 이 프로젝트의 `dist`에서 실행 중인 통합판을 종료합니다. 새 EXE가 생성되면 `dist`의 이전 통합판 EXE를 삭제합니다. Conda 기반 환경에서는 빌드에 필요한 DLL 검색 경로를 자동으로 추가합니다.
 
 ## 수동 Cloudflare Tunnel 설정
 

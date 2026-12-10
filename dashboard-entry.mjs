@@ -1,5 +1,6 @@
 import http from 'node:http';
 import { createRelayGate } from './managed-relay.mjs';
+import { serveTocAsset } from './toc-assets.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createLocalServer } from './dashboard/scripts/local-server.mjs';
 
@@ -33,6 +34,7 @@ server.off('request', serveDashboard);
 server.on('request', (request, response) => {
   const url = new URL(request.url, 'http://127.0.0.1');
   const { pathname } = url;
+  if (serveTocAsset(request, response, pathname)) return;
   if (managed && directoryOrigin && ['GET', 'HEAD'].includes(request.method) &&
       ['/', '/index.html'].includes(pathname) && !url.search) {
     response.writeHead(303, { Location: new URL('/', directoryOrigin).href, 'Cache-Control': 'no-store' }).end();

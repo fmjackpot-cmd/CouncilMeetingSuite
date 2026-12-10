@@ -1,5 +1,11 @@
 /*
   X-Content-Type-Options: nosniff
+/toc-rules/current.json
+  Access-Control-Allow-Origin: *
+  Cache-Control: no-cache
+/toc-rules/releases/*
+  Access-Control-Allow-Origin: *
+  Cache-Control: public, max-age=31536000, immutable
 /*.html
   Cache-Control: public, max-age=0, must-revalidate
 /app.js

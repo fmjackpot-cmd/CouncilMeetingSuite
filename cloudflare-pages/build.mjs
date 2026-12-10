@@ -53,9 +53,20 @@ const landing = `<!doctype html>
 </html>
 `;
 
+const rules = new URL('./toc-rules/', import.meta.url);
+const releases = new URL('releases/', rules);
+const ruleVersion = (await readFile(new URL('current.txt', rules), 'utf8')).trim();
+if (!/^\d{1,6}(?:\.\d{1,6}){2}$/.test(ruleVersion)) throw new Error('Invalid TOC rules version');
+const {validateTocRules} = await import('../web/toc-rules.mjs');
+const activeRules = validateTocRules(JSON.parse(await readFile(new URL(ruleVersion + '.json', releases), 'utf8')));
+if (activeRules.version !== ruleVersion) throw new Error('TOC rule filename and version differ');
+
 await mkdir(new URL('vendor/', output), { recursive: true });
+await mkdir(new URL('toc-rules/', output), { recursive: true });
 await Promise.all([
   writeFile(new URL('index.html', output), landing),
+  cp(releases, new URL('toc-rules/releases/', output), {recursive: true}),
+  writeFile(new URL('toc-rules/current.json', output), JSON.stringify(activeRules) + '\n'),
   copyFile(new URL('style.css', dashboard), new URL('style.css', output)),
   copyFile(new URL('vendor/all.min.css', dashboard), new URL('vendor/all.min.css', output)),
   copyFile(new URL('vendor/FONTAWESOME-LICENSE', dashboard), new URL('vendor/FONTAWESOME-LICENSE', output)),

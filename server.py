@@ -379,6 +379,7 @@ class Handler(BaseHTTPRequestHandler):
             "/": ("index.html", "text/html"),
             "/app.js": ("app.js", "text/javascript"),
             "/question-parser.mjs": ("question-parser.mjs", "text/javascript"),
+            "/toc-rules.mjs": ("toc-rules.mjs", "text/javascript"),
             "/question-search.mjs": ("question-search.mjs", "text/javascript"),
         }.get(url.path)
         if re.fullmatch(r"/pdfjs/(?:build/pdf(?:\.worker)?\.min\.mjs|cmaps/[\w-]+\.bcmap|standard_fonts/[\w.-]+\.(?:pfb|ttf)|wasm/[\w-]+\.(?:js|wasm))", url.path):
@@ -473,7 +474,9 @@ class Handler(BaseHTTPRequestHandler):
                     database.execute("PRAGMA journal_mode = WAL")
                     database.executescript(materials.SCHEMA + materials.GROUP_SCHEMA)
                     current = database.execute("SELECT * FROM documents WHERE id = ?", (document_id,)).fetchone()
-                    if current and materials.source_file(MATERIAL_ASSETS, current):
+                    rule_version = parsed.get("tocRuleVersion")
+                    cached_rule = materials.document_toc_rule(database, document_id)
+                    if current and rule_version == cached_rule and materials.source_file(MATERIAL_ASSETS, current):
                         self.send_json({"id": document_id, "kind": current["kind"]})
                         return
                     path = MATERIAL_ASSETS / filename

@@ -1,4 +1,5 @@
 import {budgetReferences, searchWords} from "./question-search.mjs";
+import {DEFAULT_TOC_RULES, loadTocRules} from "./toc-rules.mjs";
 // Local PDF/TOC routines from 예상질의대시보드/app.js.
 const currentDocumentType = 'questions';
 
@@ -58,7 +59,7 @@ async function extractAllPagesText(pdfDoc, detectType = false) {
       if (detectType || currentDocumentType === 'receipt') page.cleanup?.();
     } catch (err) {
       if (currentDocumentType === 'receipt') throw new Error(`PDF ${p}쪽을 읽지 못했습니다. 파일을 다시 확인해주세요.`);
-      pages.push({ pageNum: p, text: "", footerText: "", printedPage: null });
+      pages.push({ pageNum: p, text: "", footerText: "", printedPage: null, readError: true });
     }
     if (p % 25 === 0) {
       const progress = typeof document !== 'undefined' && document.getElementById('ai-loading-desc');
@@ -84,7 +85,16 @@ async function extractAllPagesText(pdfDoc, detectType = false) {
 }
 
 // Automatically detect cover presence and TOC pages
-function analyzeDocumentStructure(pageTexts) {
+function aliasesPattern(aliases) {
+  return aliases.map(alias => Array.from(alias.replace(/\s/g, ''))
+    .map(character => character.replace(/[.*+?^$(){}|[\]\\]/g, '\\$&')).join('\\s*')).join('|');
+}
+
+function analyzeDocumentStructure(pageTexts, rules) {
+  const tocAliases = aliasesPattern(rules.tocTitleAliases);
+  const extraTocHeading = tocAliases ? new RegExp(tocAliases, 'i') : null;
+  const answerAliases = aliasesPattern(rules.answerBodyAliases);
+  const extraAnswerHeading = answerAliases ? new RegExp(answerAliases, 'i') : null;
   const detectedTocPages = [];
   let hasCover = false;
 
@@ -94,7 +104,7 @@ function analyzeDocumentStructure(pageTexts) {
 
   // Check Page 1: Is it a cover or does it have TOC / questions directly?
   const p1Text = pageTexts[0]?.text || "";
-  const hasTocWordP1 = /목\s*차|차\s*례|질의\s*순서|질의\s*목록/i.test(p1Text);
+  const hasTocWordP1 = /목\s*차|차\s*례|질의\s*순서|질의\s*목록/i.test(p1Text) || extraTocHeading?.test(p1Text);
   const qCountP1 = (p1Text.match(/[?？]|\b문항\s*\d+|\b질의\s*\d+/g) || []).length;
 
   // If page 1 has TOC words or multiple questions, there is NO separate cover
@@ -105,16 +115,16 @@ function analyzeDocumentStructure(pageTexts) {
   for (let i = 0; i < pageTexts.length; i++) {
     const pageObj = pageTexts[i];
     const text = pageObj.text;
-    const hasTocTitle = /목\s*차|차\s*례|질의\s*목록|질의\s*순서/i.test(text);
+    const hasTocTitle = /목\s*차|차\s*례|질의\s*목록|질의\s*순서/i.test(text) || extraTocHeading?.test(text);
     const qMatches = text.match(/[?？]|\b문항\s*\d+|\b질의\s*\d+/g) || [];
 
     // Page is considered TOC if it has TOC title OR has >= 3 questions in a single page
-    const isAnswerPage = /【\s*답\s*변\s*】|답\s*변\s*내\s*용/.test(text);
+    const isAnswerPage = /【\s*답\s*변\s*】|답\s*변\s*내\s*용/.test(text) || extraAnswerHeading?.test(text);
     const leaderRows = hasDottedTocRows(text);
     const tocHeader = /^\s*(?:[-–—]\s*\d+\s*[-–—]\s*)?(?:목\s*차|차\s*례)(?:\s|$)/.test(text);
     const followsToc = detectedTocPages.at(-1) === pageObj.pageNum - 1;
     if (isGroupedAuditToc(text) || (!isAnswerPage && (tocHeader || leaderRows ||
-        ((i < 6 || followsToc) && (hasTocTitle || qMatches.length >= 3))))) {
+        ((i < rules.earlyTocPages || followsToc) && (hasTocTitle || qMatches.length >= rules.minimumTocQuestions))))) {
       detectedTocPages.push(pageObj.pageNum);
     }
   }
@@ -133,13 +143,18 @@ function titleKey(text) {
   return String(text || '').replace(/^\s*\(\s*중기\s*\)/, '').replace(/[^가-힣a-zA-Z0-9]/g, '').toLowerCase();
 }
 
-function indexBodyStarts(pages, excluded) {
+function indexBodyStarts(pages, excluded, rules) {
+  const extraQuestions = aliasesPattern(rules.questionBodyAliases);
+  const extraAnswers = aliasesPattern(rules.answerBodyAliases);
+  const question = /질\s*의\s*요\s*지|(?:^|\s)질의\s+|[【\[]\s*(\d+)\s*[】\]]/.source;
+  const answer = /【\s*답\s*변\s*】|답\s*변\s*내\s*용|\s답변(?=\s)/.source;
+  const pattern = new RegExp('(?:' + [question, extraQuestions].filter(Boolean).join('|') +
+    ')' + /\s*([^【】]{1,400}?)\s*/.source + '(?:' + [answer, extraAnswers].filter(Boolean).join('|') + ')', 'g');
   const starts = [];
   pages.forEach((page, i) => {
     const pageNum = page.pageNum || i + 1;
     if (excluded.has(pageNum)) return;
     const text = page.text.replace(/^\s*[-—–]\s*\d+\s*[-—–]\s*/, '');
-    const pattern = /(?:질\s*의\s*요\s*지|(?:^|\s)질의\s+|[【\[]\s*(\d+)\s*[】\]])\s*([^【】]{1,400}?)\s*(?:【\s*답\s*변\s*】|답\s*변\s*내\s*용|\s답변(?=\s))/g;
     const matches = [...text.matchAll(pattern)];
     for (const match of matches) {
       const title = match[2].split('<')[0].replace(/\s+/g, ' ').trim();
@@ -216,9 +231,9 @@ function assignQuestionPageRanges(locatedItems, pdfDoc, pdfToPrintedMap, exclude
 const tocRowTitle = Symbol('tocRowTitle');
 const physicalPage = Symbol('physicalPage');
 
-function locateQuestionsByContent(items, pdfDoc, pageTexts, detectedTocPages = [], receipt = false) {
+function locateQuestionsByContent(items, pdfDoc, pageTexts, detectedTocPages = [], receipt = false, rules = DEFAULT_TOC_RULES) {
   const excluded = new Set(detectedTocPages);
-  const starts = indexBodyStarts(pageTexts, excluded);
+  const starts = indexBodyStarts(pageTexts, excluded, rules);
   const printedPages = new Map();
   const labels = { ...pdfToPrintedMap };
   for (const [i, page] of pageTexts.entries()) {
@@ -604,35 +619,31 @@ function parseAuditToc(pageTexts, structure) {
   return items;
 }
 
-function parseExplicitQuestionLayout(pageTexts, structure) {
-  const groupedItems = parseGroupedAuditToc(pageTexts, structure);
-  if (groupedItems.length) return groupedItems;
-  const auditItems = parseAuditToc(pageTexts, structure);
-  if (auditItems.length) return auditItems;
-  const officerItems = parseOfficerToc(pageTexts, structure);
-  if (officerItems.length) return officerItems;
-  return parseDottedToc(pageTexts, structure);
-}
+const layoutParsers = {
+  "grouped-audit": parseGroupedAuditToc,
+  audit: parseAuditToc,
+  officer: parseOfficerToc,
+  dotted: parseDottedToc,
+};
 
-function parseQuestionsHeuristic(pageTexts, structure) {
-  return parseQuestionToc(pageTexts, structure).items;
-}
-
-function parseQuestionToc(pageTexts, structure) {
-  const explicitItems = parseExplicitQuestionLayout(pageTexts, structure);
-  if (explicitItems.length) return { items: explicitItems, missingIds: [] };
-
+function parseQuestionToc(pageTexts, structure, rules) {
+  for (const layout of rules.questionLayouts) {
+    const items = layoutParsers[layout](pageTexts, structure);
+    if (items.length) return {items, missingIds: [], layout};
+  }
   const targetPages = (structure.tocPages && structure.tocPages.length > 0)
     ? pageTexts.filter(p => structure.tocPages.includes(p.pageNum))
     : pageTexts;
 
   const combinedTocText = targetPages.map(p => p.text || '').join(' ');
-  const isTableToc = /순\s*질의\s*목록|질의\s*목록\s*페이지/i.test(combinedTocText) ||
-    (/\b\d{1,2}\s+[^?？]{3,}[\?？]\s+\d{1,3}/.test(combinedTocText) && (combinedTocText.match(/[\?？]/g) || []).length >= 5);
+  const tableAliases = aliasesPattern(rules.tableTitleAliases);
+  const isTableToc = (tableAliases && new RegExp(tableAliases, 'i').test(combinedTocText)) ||
+    /순\s*질의\s*목록|질의\s*목록\s*페이지/i.test(combinedTocText) ||
+    (/\b\d{1,2}\s+[^?？]{3,}[\?？]\s+\d{1,3}/.test(combinedTocText) && (combinedTocText.match(/[\?？]/g) || []).length >= rules.minimumTableRows);
 
   if (isTableToc) {
     const tableItems = parseTableToc(pageTexts, structure);
-    if (tableItems.length >= 5) {
+    if (tableItems.length >= rules.minimumTableRows) {
       console.log(`Table TOC parser successfully extracted ${tableItems.length} questions.`);
       const questionIds = tableItems.filter(item => !item.appendix).map(item => item.id);
       const missingIds = [];
@@ -645,11 +656,11 @@ function parseQuestionToc(pageTexts, structure) {
           if (!found.has(id)) missingIds.push(id);
         }
       }
-      return { items: tableItems, missingIds };
+      return { items: tableItems, missingIds, layout: "table" };
     }
   }
 
-  return { items: parseGeneralQuestionToc(targetPages, structure), missingIds: [], usedGeneral: true };
+  return { items: parseGeneralQuestionToc(targetPages, structure), missingIds: [], usedGeneral: true, layout: "general" };
 }
 
 function parseGeneralQuestionToc(targetPages, structure) {
@@ -995,42 +1006,78 @@ function similarHeading(expected, actual) {
   return costs.slice(expected.length - bound).some(cost => cost <= bound);
 }
 
-export async function parseMaterialBook(pdfDoc, source = "explanation") {
-  const pages = await extractAllPagesText(pdfDoc, true);
-  let kind, parsed;
-  if (source === "bill") {
-    if (!Object.keys(pdfToPrintedMap).length) throw new Error("예산안 PDF에서 인쇄 쪽번호를 찾지 못했습니다.");
-    kind = "bill";
-    parsed = {tocPages: [], items: [{
-      key: "1", number: 1, category: "", title: "예산안", tocPage: 1,
-      startPdfPage: 1, endPdfPage: pages.length, locationBasis: "physical",
-    }]};
-  } else if (source === "questions") {
-    const structure = analyzeDocumentStructure(pages);
-    const {items} = parseQuestionToc(pages, structure);
-    if (!items.length) throw new Error("예상질의 목차를 읽지 못했습니다.");
-    const {rows} = locateQuestionsByContent(items, pdfDoc, pages, structure.tocPages);
-    kind = "questions";
-    parsed = {tocPages: structure.tocPages, items: rows.map((row, index) => ({
-      ...row, key: String(index + 1), category: row.category || "",
-      number: row.tocNumber ?? row.categoryNumber ?? row.id ?? index + 1,
-      tocPage: row.tocPage ?? 1, tocPrintedPage: Number(row.docPage) || null
-    }))};
-  } else {
-    const budget = parseBudgetExplanationToc(pages, true);
-    parsed = budget || parseReceiptToc(pages, true);
-    kind = budget ? "budget" : "receipt";
-  }
+let analysisQueue = Promise.resolve();
+
+export async function inspectToc(pdfDoc, source = "auto", ruleSet) {
+  const active = ruleSet ?? await loadTocRules();
+  const task = analysisQueue.then(async () => {
+    const pages = await extractAllPagesText(pdfDoc, true);
+    if (!pages.some(page => /[\p{L}\p{N}]/u.test(page.text))) {
+      throw new Error("PDF에서 읽을 수 있는 글자를 찾지 못했습니다. 스캔본인지 확인해주세요.");
+    }
+    const {rules} = active;
+    const issues = [];
+    let result;
+    if (source === "bill") {
+      if (!Object.keys(pdfToPrintedMap).length) throw new Error("예산안 PDF에서 인쇄 쪽번호를 찾지 못했습니다.");
+      result = {kind: "bill", layout: "bill", tocPages: [], items: [{
+        key: "1", number: 1, category: "", title: "예산안", tocPage: 1,
+        startPdfPage: 1, endPdfPage: pages.length, locationBasis: "physical",
+      }]};
+    } else {
+      const budget = source !== "questions" && parseBudgetExplanationToc(pages, source === "explanation");
+      const receipt = source === "explanation" || source === "receipt" || (source === "auto" && pages.some(({text}) => {
+        const compact = text.replace(/\s/g, "");
+        return ["소관부서", "요구자료", "쪽번호"].every(word => compact.includes(word));
+      }));
+      if (budget) {
+        result = {...budget, kind: "budget", layout: "budget"};
+      } else if (receipt) {
+        result = {...parseReceiptToc(pages, source === "explanation"), kind: "receipt", layout: "receipt"};
+      } else {
+        const structure = analyzeDocumentStructure(pages, rules);
+        const parsed = parseQuestionToc(pages, structure, rules);
+        if (!parsed.items.length) throw new Error("예상질의 목차를 읽지 못했습니다. PDF 종류와 텍스트를 확인해주세요.");
+        const {rows, review} = locateQuestionsByContent(parsed.items, pdfDoc, pages, structure.tocPages, false, rules);
+        if (parsed.missingIds.length) issues.push("목차 번호 누락: " + parsed.missingIds.join(", "));
+        if (parsed.usedGeneral && pages.some(page => structure.tocPages.includes(page.pageNum) &&
+            /[◈□]/.test(page.text) && hasDottedTocRows(page.text))) {
+          issues.push("점선 목차를 일반 방식으로 읽었습니다. 원본의 분류와 문항 순번을 확인해 주세요.");
+        }
+        issues.push(...(review?.issues ?? []));
+        result = {kind: "questions", layout: parsed.layout, tocPages: structure.tocPages, review,
+          missingIds: parsed.missingIds, items: rows.map((row, index) => ({
+            ...row, key: String(index + 1), category: row.category || "",
+            number: row.tocNumber ?? row.categoryNumber ?? row.id ?? index + 1,
+            tocPage: row.tocPage ?? 1, tocPrintedPage: Number(row.tocPrintedPage || row.docPage) || null,
+          }))};
+      }
+    }
+    if (!result.tocPages.length && result.kind !== "bill") issues.push("별도 목차 쪽을 확인하지 못했습니다.");
+    const missing = result.items.filter(row => !row.heading && !row.endPdfPage).length;
+    if (missing) issues.push("본문 범위를 확인하지 못한 항목 " + missing + "개");
+    const unreadable = pages.filter(page => page.readError).map(page => page.pageNum);
+    if (unreadable.length) issues.push("읽지 못한 PDF 쪽: " + unreadable.join(", "));
+    return {...result, pages, issues, printedPages: {...pdfToPrintedMap},
+      tocRuleVersion: rules.version, ruleSource: active.source};
+  });
+  analysisQueue = task.catch(() => {});
+  return task;
+}
+
+export async function parseMaterialBook(pdfDoc, source = "explanation", ruleSet) {
+  const parsed = await inspectToc(pdfDoc, source, ruleSet);
+  const {kind, pages, printedPages, tocRuleVersion} = parsed;
   const toc = new Set(parsed.tocPages);
   const book = {
-    kind,
+    kind, tocRuleVersion,
     entries: parsed.items.map(({key, parent, number, category, title, tocPage, tocPrintedPage,
       startPdfPage, endPdfPage, locationBasis, heading}) => ({
       key, parent, number, category, title, tocPage, tocPrintedPage, startPdfPage, endPdfPage,
       locationBasis, heading
     })),
     pages: pages.map(({pageNum, text}) => ({
-      page: pageNum, text, printed: toc.has(pageNum) ? null : pdfToPrintedMap[pageNum], toc: toc.has(pageNum)
+      page: pageNum, text, printed: toc.has(pageNum) ? null : printedPages[pageNum], toc: toc.has(pageNum)
     }))
   };
   for (const page of book.pages) {
@@ -1053,32 +1100,16 @@ export async function parseMaterialBook(pdfDoc, source = "explanation") {
 // ==========================================================================
 
 export async function parseQuestionBook(pdfDoc, kindHint) {
-  const pages = await extractAllPagesText(pdfDoc, true);
-  if (kindHint === 'bill') {
-    if (!Object.keys(pdfToPrintedMap).length) throw new Error('예산안 PDF에서 인쇄 쪽번호를 찾지 못했습니다.');
-    return {kind: 'bill', questions: [], skipped: 0, printedPages: pdfToPrintedMap};
-  }
-  const budget = parseBudgetExplanationToc(pages);
-  if (budget) return documentRows(budget.items, pages, 'budget', budget.tocPages);
-  if (pages.some(({text}) => {
-    const compact = text.replace(/\s/g, '');
-    return ['소관부서', '요구자료', '쪽번호'].every(word => compact.includes(word));
-  })) {
-    const receipt = parseReceiptToc(pages);
-    return documentRows(receipt.items, pages, 'receipt', receipt.tocPages);
-  }
-  const structure = analyzeDocumentStructure(pages);
-  const parsed = parseQuestionToc(pages, structure);
-  if (!parsed.items.length) throw new Error("예상질의 목차를 읽지 못했습니다. 텍스트형 예상질의답변서 PDF인지 확인하세요.");
-  const { rows } = locateQuestionsByContent(parsed.items, pdfDoc, pages, structure.tocPages);
-  return documentRows(rows, pages, 'questions', structure.tocPages);
+  const result = await inspectToc(pdfDoc, kindHint === "bill" ? "bill" : "auto");
+  if (result.kind === "bill") return {kind: "bill", questions: [], skipped: 0, printedPages: result.printedPages};
+  return documentRows(result.items, result.pages, result.kind, result.tocPages, result.printedPages);
 }
 
-function documentRows(rows, pages, kind, tocPages) {
+function documentRows(rows, pages, kind, tocPages, printedPages) {
   const excluded = new Set(tocPages);
   return {
     kind,
-    printedPages: Object.fromEntries(Object.entries(pdfToPrintedMap)
+    printedPages: Object.fromEntries(Object.entries(printedPages)
       .filter(([page]) => !excluded.has(Number(page)))),
     skipped: rows.filter(row => !row.startPdfPage || row.locationBasis === 'unresolved').length,
     questions: rows.filter(row => row.startPdfPage && row.locationBasis !== 'unresolved').map(row => ({
