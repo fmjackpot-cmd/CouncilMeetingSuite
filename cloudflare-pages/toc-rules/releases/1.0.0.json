@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "version": "1.0.0",
+  "earlyTocPages": 6,
+  "minimumTocQuestions": 3,
+  "minimumTableRows": 5,
+  "questionLayouts": [
+    "grouped-audit",
+    "audit",
+    "officer",
+    "dotted"
+  ],
+  "tocTitleAliases": [],
+  "tableTitleAliases": [],
+  "questionBodyAliases": [],
+  "answerBodyAliases": []
+}
