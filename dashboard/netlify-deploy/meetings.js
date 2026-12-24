@@ -178,7 +178,8 @@ function render() {
       });
       roomRows.set(room.id, entry);
     }
-    entry.connection.textContent = room.online ? '자료 연결됨' : '자료 연결 끊김';
+    const connectionText = room.online ? '자료 연결됨' : '자료 연결 끊김';
+    if (entry.connection.textContent !== connectionText) entry.connection.textContent = connectionText;
     if (activeFileButton === entry.fileButton && JSON.stringify(entry.files) !== JSON.stringify(room.files)) {
       showRoomFiles(entry.fileButton, room.files);
     }
@@ -189,26 +190,30 @@ function render() {
   status.textContent = rooms.length ? '' : '열린 회의가 없습니다.';
 }
 
-async function loadRooms() {
+function editingCode() {
+  return list.contains(document.activeElement) && document.activeElement.matches('.join-controls input');
+}
+
+async function loadRooms(background = false) {
   const revision = ++listRevision;
   refresh.disabled = true;
-  status.textContent = '회의 목록을 불러오는 중입니다.';
+  if (!background || !roomRows.size) status.textContent = '회의 목록을 불러오는 중입니다.';
   try {
     const response = await fetch(endpoint, { cache: 'no-store' });
     if (!response.ok) throw new Error('Directory temporarily unavailable');
     const result = await response.json();
-    if (revision !== listRevision) return;
+    if (revision !== listRevision || (background && editingCode())) return;
     rooms = result.rooms;
     render();
   } catch {
-    if (revision !== listRevision) return;
+    if (revision !== listRevision || (background && editingCode())) return;
     status.textContent = '회의 목록을 불러오지 못했습니다. 자동으로 다시 확인합니다.';
   } finally {
     if (revision === listRevision) refresh.disabled = false;
   }
 }
 
-refresh.addEventListener('click', loadRooms);
+refresh.addEventListener('click', () => loadRooms());
 if (roomDialog) {
   roomDialog.addEventListener('close', hideRoomFiles);
   const heading = document.querySelector('#meeting-heading');
@@ -229,7 +234,7 @@ if (roomDialog) {
 }
 
 function refreshVisibleRooms() {
-  if (!document.hidden && (!roomDialog || roomDialog.open) && !refresh.disabled) loadRooms();
+  if (!document.hidden && (!roomDialog || roomDialog.open) && !refresh.disabled && !editingCode()) loadRooms(true);
 }
 document.addEventListener('visibilitychange', refreshVisibleRooms);
 window.addEventListener('focus', refreshVisibleRooms);

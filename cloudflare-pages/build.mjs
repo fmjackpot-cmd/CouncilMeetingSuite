@@ -28,7 +28,11 @@ const landing = `<!doctype html>
   <style>
     #meeting-list form { flex: 1 1 100%; }
     #meeting-list .join-controls { display: flex; align-items: center; gap: 8px; }
-    #meeting-list .join-controls input { flex: 1; }
+    #meeting-directory #status:empty { display: none; }
+    #meeting-list .join-controls input { flex: 1; font-size: 16px; }
+    @media (max-width: 480px) {
+      #meeting-list { max-height: none; overflow: visible; }
+    }
     #meeting-list .join-controls button { margin: 0; width: auto; white-space: nowrap; }
   </style>
 </head>
@@ -48,7 +52,7 @@ const landing = `<!doctype html>
       <div id="meeting-list" role="list"></div>
     </section>
   </dialog>
-  <script type="module" src="meetings.js?v=9"></script>
+  <script type="module" src="meetings.js?v=10"></script>
 </body>
 </html>
 `;

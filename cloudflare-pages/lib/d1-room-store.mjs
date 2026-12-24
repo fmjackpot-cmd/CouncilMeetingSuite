@@ -1,9 +1,11 @@
+const ROOM_LIST_INACTIVITY_MS = 12 * 60 * 60 * 1000;
+
 export function createRoomStore(database) {
   return {
     async listOpenRooms() {
       const { results } = await database.prepare(
-        "SELECT id, name, last_seen AS lastSeen, json_extract(data, '$.files') AS files FROM suite_rooms WHERE open = 1 AND last_seen > 0 ORDER BY name, id",
-      ).all();
+        "SELECT id, name, last_seen AS lastSeen, json_extract(data, '$.files') AS files FROM suite_rooms WHERE open = 1 AND last_seen > 0 AND last_seen > ? ORDER BY name, id",
+      ).bind(Date.now() - ROOM_LIST_INACTIVITY_MS).all();
       return results.map(room => ({ ...room, files: room.files ? JSON.parse(room.files) : undefined }));
     },
     async hasOpenName(name) {
